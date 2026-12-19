@@ -21,6 +21,9 @@
   .manual-ship input { width: 100%; min-height: 46px; padding: 10px 12px; border: 2px solid var(--wax-hi); border-radius: var(--r-label); background: rgba(255, 255, 255, .07); color: #efeaf8; font: 600 var(--t-0)/1.4 var(--mono); }
   .manual-ship .btn.secondary { margin-top: 8px; }
   .flip-btn { border: 0; cursor: pointer; color: #fff; font: 700 var(--t-0)/1 var(--font); }
+  .mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+  .mode-tabs a { display: grid; place-items: center; min-height: 40px; padding: 6px 4px; border-radius: var(--r-label); text-decoration: none; font-size: var(--t-0); font-weight: 700; text-align: center; border: 1.5px solid #3c3659; color: #cfc7e6; }
+  .mode-tabs a.active { background: var(--wax); border-color: var(--wax-hi); color: #fff; }
 </style>
 </head>
 <body class="dark">
@@ -28,6 +31,11 @@
 <main>
   <!-- 1. Hazırlık: oturum, bakiye, izinler -->
   <section id="prep" class="card">
+    <nav class="mode-tabs" id="modeTabs" aria-label="Kayıt modu">
+      <a href="record.html?mode=unboxing" data-mode="unboxing">Kargo aç</a>
+      <a href="record.html?mode=packing" data-mode="packing">Paketle</a>
+      <a href="record.html?mode=single" data-mode="single">Serbest</a>
+    </nav>
     <h2 id="modeTitle" style="margin-top:0">Kayıt</h2>
     <p id="modeText"></p>
     <div id="fund" hidden>
@@ -104,6 +112,7 @@ let stream, codeBlock, shipmentId, recordingId, recorder, sealer, video, stopCod
 let recording = false, unsaved = false, facingMode = 'environment', lastTxHash = null;
 
 [$('#modeTitle').textContent, $('#modeText').textContent] = MODES[mode];
+document.querySelector(`#modeTabs a[data-mode="${mode}"]`)?.classList.add('active');
 
 // Hazırlık ekranında mevcut kayıt hakkı varsa sade şekilde göster
 session.balance().then((bal) => {
@@ -136,11 +145,12 @@ $('#btnPrepare').onclick = async () => {
     if (/^0x0+$/.test(SEALCAST_ADDRESS)) throw new Error('Kontrat adresi henüz girilmedi (config.js).');
     info('Kamera açılıyor…');
     stream ??= await openCamera($('#preview'), facingMode);
-    info('Bakiye kontrol ediliyor…');
+    info('Kayıt hakkı kontrol ediliyor…');
     await ensureFunds();
     info('');
     $('#prep').hidden = true;
     $('#live').hidden = false;
+    document.querySelector('.bottom-nav')?.setAttribute('hidden', '');
     await $('#preview').play().catch(() => {});
     $('#btnStart').disabled = true;
     await newCode();
@@ -417,6 +427,7 @@ async function closeRecording(tries = 5) {
 function finished(error) {
   $('#live').hidden = true;
   $('#done').hidden = false;
+  document.querySelector('.bottom-nav')?.removeAttribute('hidden');
   $('#btnCertificate').href = `certificate.html?id=${recordingId}`;
   $('#btnCertificate').hidden = !!error;
   if (lastTxHash) {

@@ -193,4 +193,31 @@ export function mountAccountNav() {
       if (secs > 0) creditSpan.textContent = ` · ${fmtDuration(secs)}`;
     })
     .catch(() => {});
+
+  // Alt gezinme çubuğu (filigran tam ekranında gösterilmez)
+  if (!document.body.classList.contains('watermark') && !document.querySelector('.bottom-nav')) {
+    const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+    const items = [
+      ['index.html', '🏠', 'Ana Sayfa', page === 'index.html' || page === ''],
+      ['record.html?mode=unboxing', '🎥', 'Kaydet', page === 'record.html'],
+      ['verify.html', '✅', 'Doğrula', page === 'verify.html'],
+      ['shipment.html', '📦', 'Kargo', page === 'shipment.html'],
+      ['account.html', '👤', 'Hesabım', page === 'account.html'],
+    ];
+    const bar = document.createElement('nav');
+    bar.className = 'bottom-nav';
+    bar.setAttribute('aria-label', 'Alt menü');
+    for (const [href, ico, text, active] of items) {
+      const a = document.createElement('a');
+      a.href = href;
+      if (active) a.className = 'active';
+      a.append(
+        Object.assign(document.createElement('span'), { className: 'ico', textContent: ico, ariaHidden: 'true' }),
+        Object.assign(document.createElement('span'), { textContent: text }),
+      );
+      bar.append(a);
+    }
+    document.body.classList.add('has-nav');
+    document.body.append(bar);
+  }
 }

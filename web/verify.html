@@ -18,6 +18,9 @@
   .timeline span { cursor: pointer; }
   .timeline span:hover { transform: scaleY(1.25); }
   #cellInfo { margin: 8px 0 0; font-size: var(--t-0); min-height: 1.4em; }
+  .quick-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .quick-picks button { border: 1.5px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink); padding: 6px 12px; font: 700 var(--t-0)/1 var(--font); cursor: pointer; }
+  .quick-picks button:hover { background: var(--ink); color: var(--paper); }
 </style>
 </head>
 <body>
@@ -27,7 +30,15 @@
   <p>Dosya bu cihazdan çıkmaz. Kontrol tarayıcında, Monad'daki mühürlere karşı yapılır.</p>
   <form class="card" id="form">
     <label for="file">Video dosyası</label>
-    <input type="file" id="file" accept="video/*,.webm,.mp4">
+    <div class="dropzone" id="dropzone">
+      <input type="file" id="file" accept="video/*,.webm,.mp4">
+      <b id="dropTitle">Videoyu buraya sürükle veya seç</b>
+      <small id="dropSub">.webm veya .mp4 · orijinal dosya</small>
+    </div>
+    <div id="quickBox" hidden>
+      <label style="margin-top:12px">veya bu cihazdaki kayıtlarından seç</label>
+      <div class="quick-picks" id="quickPicks"></div>
+    </div>
     <label for="recId">Kayıt no</label>
     <input type="text" id="recId" inputmode="numeric" placeholder="Dosya adından okunur: sealcast-12 → 12">
     <button class="btn" id="btnCheck" style="margin-top:16px">Kontrol et</button>
@@ -57,7 +68,7 @@
 // README §5: kaydı bul → mühür zinciri → başlangıç kodu → filigran
 import { findRecording, checkFile, describe, recordingRows, contractLink, blockLink, rows, explainError } from './js/evidence.js';
 import { verifyFile } from './js/hashchain.js';
-import { loadVideo } from './js/videostore.js';
+import { loadVideo, listVideos } from './js/videostore.js';
 import { readWatermarks, judgeWatermarks } from './js/wmscan.js';
 import { fmtTime, $, param } from './js/ui.js';
 import { mountAccountNav } from './js/account.js';
@@ -71,20 +82,63 @@ let run = 0; // yeni kontrol başlayınca eskisinin sonucu ekrana yazılmasın
 let currentFile = null; // IndexedDB'den veya dosya seçiciden gelen aktif dosya
 let lastCheck = null; // kurgu testi (1 bayt değiştirme) için son doğrulama verisi
 
+function setPickedFile(file, label) {
+  currentFile = file || null;
+  if (currentFile) {
+    const mb = (currentFile.size / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+    $('#dropTitle').textContent = label || currentFile.name || 'Video seçildi';
+    $('#dropSub').textContent = `${mb} MB · değiştirmek için tıkla veya sürükle`;
+  } else {
+    $('#dropTitle').textContent = 'Videoyu buraya sürükle veya seç';
+    $('#dropSub').textContent = '.webm veya .mp4 · orijinal dosya';
+  }
+}
+
 $('#recId').value = /^\d+$/.test(param('id') || '') ? param('id') : '';
 $('#file').onchange = () => {
-  currentFile = $('#file').files[0] || null;
-  const name = currentFile?.name.match(/sealcast-(\d+)/i)?.[1];
+  const f = $('#file').files[0] || null;
+  setPickedFile(f);
+  const name = f?.name.match(/sealcast-(\d+)/i)?.[1];
   if (name && !param('id')) $('#recId').value = name;
-  if (currentFile && $('#recId').value) check();
+  if (f && $('#recId').value) check();
 };
+const dz = $('#dropzone');
+dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dz.classList.remove('over');
+  const f = e.dataTransfer?.files?.[0];
+  if (!f) return;
+  setPickedFile(f);
+  const name = f.name.match(/sealcast-(\d+)/i)?.[1];
+  if (name) $('#recId').value = name;
+  if ($('#recId').value) check();
+});
 $('#form').onsubmit = (e) => { e.preventDefault(); check(); };
+
+// Bu cihazdaki kayıtları tek tıkla doğrulama kısayolu olarak göster
+listVideos().then((list) => {
+  if (!list.length) return;
+  $('#quickBox').hidden = false;
+  $('#quickPicks').replaceChildren(...list.slice(0, 6).map((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `Kayıt #${v.id}`;
+    b.onclick = () => {
+      $('#recId').value = v.id;
+      setPickedFile(v.blob, v.name || `sealcast-${v.id}`);
+      check();
+    };
+    return b;
+  }));
+}).catch(() => {});
 
 // Sertifikadan ?id=N ile gelindiyse bu cihazda kayıtlı videoyu otomatik yükleyip doğrula
 if ($('#recId').value) {
   loadVideo($('#recId').value).then((v) => {
     if (v && !currentFile) {
-      currentFile = v.blob;
+      setPickedFile(v.blob, v.name || `sealcast-${v.id}`);
       check();
     }
   }).catch(() => {});

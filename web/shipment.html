@@ -25,6 +25,8 @@
     <label for="shipId">Kargo numarası ya da etiket linki</label>
     <input id="shipId" autocomplete="off" placeholder="0x…">
     <button class="btn" style="margin-top:16px">Kargoyu göster</button>
+    <button class="btn secondary" id="btnScanQr" type="button">Kamerayla koli QR'ı okut</button>
+    <video id="qrPreview" autoplay muted playsinline hidden style="width:100%;max-height:50dvh;border-radius:12px;margin-top:12px;background:#000"></video>
   </form>
   <div id="content" hidden>
     <section class="card" id="report" hidden>
@@ -45,7 +47,8 @@
 import { getShipment } from './js/chain.js';
 import { Session } from './js/session.js';
 import { checkFile, describe, recordingRows, rows, link, page, explainError } from './js/evidence.js';
-import { parseShipmentId } from './js/qrscan.js';
+import { parseShipmentId, scanShipmentId } from './js/qrscan.js';
+import { openCamera } from './js/recorder.js';
 import { loadVideo } from './js/videostore.js';
 import { $, param, toast, fmtTime } from './js/ui.js';
 import { mountAccountNav } from './js/account.js';
@@ -58,6 +61,33 @@ const session = Session.load();
 const shipmentId = parseShipmentId(param('s'));
 const el = (tag, props) => Object.assign(document.createElement(tag), props);
 const outcome = (text, kind = '') => { $('#outcome').textContent = text; $('#outcome').className = `result ${kind}`; };
+
+let scanAbort = null;
+$('#btnScanQr').onclick = async () => {
+  if (scanAbort) {
+    scanAbort.abort();
+    scanAbort = null;
+    return;
+  }
+  const v = $('#qrPreview');
+  scanAbort = new AbortController();
+  $('#btnScanQr').textContent = 'Taramayı durdur';
+  let stream;
+  try {
+    v.hidden = false;
+    stream = await openCamera(v);
+    outcome('Koli etiketindeki QR\'ı kameraya göster…');
+    const id = await scanShipmentId(v, scanAbort.signal);
+    if (id) location.search = new URLSearchParams({ s: id });
+  } catch (e) {
+    outcome(e?.message || 'Kamera açılamadı.', 'bad');
+  } finally {
+    stream?.getTracks().forEach((t) => t.stop());
+    v.hidden = true;
+    $('#btnScanQr').textContent = 'Kamerayla koli QR\'ı okut';
+    scanAbort = null;
+  }
+};
 
 $('#find').onsubmit = (e) => {
   e.preventDefault();
