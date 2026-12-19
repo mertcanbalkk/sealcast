@@ -95,6 +95,7 @@
     <h2 style="margin-top:0">Bu cihazdaki kayıtlarım</h2>
     <p class="muted" id="recEmpty" style="margin:0">Henüz bu cihazda çekilmiş bir kayıt yok.</p>
     <ul class="rec-list" id="recList"></ul>
+    <button class="btn danger" id="btnDeleteAll" type="button" style="margin-top:14px" hidden>Tüm videoları sil</button>
   </section>
 </main>
 
@@ -105,7 +106,7 @@ import {
 } from './js/account.js';
 import { publicClient, addressUrl } from './js/chain.js';
 import { GAS_SERVICE_URL } from './js/config.js';
-import { listVideos } from './js/videostore.js';
+import { listVideos, deleteVideo } from './js/videostore.js';
 import { $, toast } from './js/ui.js';
 
 mountAccountNav();
@@ -181,6 +182,19 @@ async function renderProfile() {
 async function renderRecordings() {
   const list = await listVideos().catch(() => []);
   $('#recEmpty').hidden = list.length > 0;
+  const remove = async (ids, what) => {
+    if (!confirm(`${what} silinecek ve geri getirilemez. Monad'daki mühürler ve hesabın kalır. Silinsin mi?`)) return;
+    try {
+      for (const id of ids) {
+        await deleteVideo(id);
+        try { localStorage.removeItem(`sealcast.ipfs.${id}`); } catch {}
+      }
+      toast('Silindi', 'ok');
+    } catch { toast('Video silinemedi, tekrar dene', 'error'); }
+    await renderRecordings();
+  };
+  $('#btnDeleteAll').hidden = !list.length;
+  $('#btnDeleteAll').onclick = () => remove(list.map((v) => v.id), `Bu cihazdaki ${list.length} videonun tamamı`);
   $('#recList').replaceChildren(...list.map((v) => {
     const li = document.createElement('li');
     const mb = (v.blob.size / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
@@ -194,6 +208,11 @@ async function renderRecordings() {
       Object.assign(document.createElement('a'), { href: `certificate.html?id=${v.id}`, textContent: 'Sertifika' }),
       Object.assign(document.createElement('a'), { href: `verify.html?id=${v.id}`, textContent: 'Doğrula' }),
     );
+    const del = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Sil' });
+    del.setAttribute('aria-label', `Kayıt ${v.id} videosunu sil`);
+    del.style.cssText = 'border:0;background:none;padding:0;font:inherit;color:var(--bad);cursor:pointer;text-decoration:underline';
+    del.onclick = () => remove([v.id], `Kayıt #${v.id} videosu`);
+    links.append(del);
     li.append(left, links);
     return li;
   }));

@@ -38,6 +38,9 @@ export const saveVideo = (id, blob, ext, meta = null) =>
 /** @returns {Promise<{id:string, blob:Blob, name:string, savedAt:number, meta?:object}|undefined>} */
 export const loadVideo = (id) => run('readonly', (s) => s.get(String(id)));
 
+/** Videoyu yalnızca bu cihazdan siler. Monad'daki mühürler ve oturum anahtarı etkilenmez. */
+export const deleteVideo = (id) => run('readwrite', (s) => s.delete(String(id)));
+
 /** Bu cihazda saklanan tüm kayıtlar (en yeni üstte). */
 export async function listVideos() {
   const all = await run('readonly', (s) => s.getAll());
