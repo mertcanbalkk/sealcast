@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<title>Doğrula · Sealcast</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top"><a href="index.html">🔒 Sealcast</a><a href="verify.html" class="muted">Doğrula</a></header>
+<main>
+  <h1>Video doğrula</h1>
+  <p class="muted">Dosya bu cihazdan çıkmaz. Kontrol tamamen tarayıcında, zincire karşı yapılır.</p>
+  <input type="file" id="file" accept="video/*" class="btn secondary">
+  <div id="result" class="result" hidden></div>
+  <section class="card" id="summary" hidden><!-- kod, tarih, mühür sayısı, explorer --></section>
+  <section class="card" id="timelineCard" hidden>
+    <h2>Saniye saniye</h2>
+    <div class="timeline" id="timeline"></div>
+    <p class="muted" id="wmSummary"></p>
+  </section>
+  <video id="player" controls playsinline hidden style="width:100%;border-radius:14px"></video>
+</main>
+<script type="module">
+// README §5:
+// 1) id: ?id= | dosya adı sealcast-<id>.ext | recordingByFirstHash
+// 2) getRecording + getSeals → verifyFile(bytes, seals) → 🟢/🔴
+// 3) codeFromHash(codeHash) göster
+// 4) P1: saniyede bir kare → jsQR → decodeWatermark → judgeSecond → zaman çizelgesi
+import { verifyFile } from './js/hashchain.js';
+import { getRecording, getSeals, getBlockByNumber, recordingByFirstHash } from './js/chain.js';
+import { codeFromHash } from './js/code.js';
+import { decodeWatermark, judgeSecond } from './js/watermark.js';
+import { $, param } from './js/ui.js';
+// TODO: P0
+</script>
+</body>
+</html>

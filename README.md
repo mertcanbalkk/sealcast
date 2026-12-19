@@ -152,13 +152,45 @@ Monad'ın ~500M gaz/sn kapasitesiyle teorik üst sınır: saniyede ~11.000 tekil
 - **Hash:** Tarayıcı WebCrypto SHA-256
 - **Ağ:** Monad testnet, `eth_sendRawTransactionSync`
 
-## 12. Klasörler
+## 12. Repo yapısı
 
 ```
-contracts/   Sealcast.sol, testler (15), deploy betiği
-web/         kayıt, filigran, sertifika, doğrulama, kargo ekranları + kamera testi
-server/      opsiyonel gaz servisi
+sealcast/
+├── index.html                 → web/ sayfasına yönlendirir (GitHub Pages kökü)
+├── contracts/                 Foundry projesi
+│   ├── src/Sealcast.sol       kontrat
+│   ├── test/Sealcast.t.sol    15 test
+│   └── script/Deploy.s.sol    Monad testnet deploy
+├── web/                       mobil öncelikli statik site, derleme adımı yok
+│   ├── index.html             giriş: Kargo aç / Paketle / Serbest kayıt / Doğrula
+│   ├── record.html            kayıt: kod, kamera, 🔒 sayacı, kuyruk          (Kişi 2)
+│   ├── watermark.html         ikinci ekran: blok QR'ı + renk                 (Kişi 2)
+│   ├── certificate.html       sertifika + koli etiketi QR'ı                  (Kişi 3)
+│   ├── verify.html            dosya → 🟢/🔴 + saniye saniye zaman çizelgesi   (Kişi 3)
+│   ├── shipment.html          paketleme + açılış yan yana, satıcı sicili     (Kişi 3)
+│   ├── manifest.webmanifest   ana ekrana ekleme (PWA)
+│   ├── css/app.css            tek stil dosyası
+│   ├── js/
+│   │   ├── config.js          zincir, kontrat adresi, gaz limitleri  ← deploy sonrası adres buraya
+│   │   ├── abi.js             otomatik üretilir (scripts/export-abi.sh)
+│   │   ├── chain.js           okuma: blok, kayıt, Sealed logları, kargo, blok izleme
+│   │   ├── session.js         oturum anahtarı, yerel nonce, eth_sendRawTransactionSync
+│   │   ├── sealer.js          mühür kuyruğu, kopmada sealBatch, tekrar deneme
+│   │   ├── recorder.js        kamera + MediaRecorder, wake lock, format seçimi
+│   │   ├── hashchain.js       sha256 zinciri, dosya doğrulama
+│   │   ├── code.js            blok hash → "ERCİYES-4821"
+│   │   ├── watermark.js       QR formatı + saniye değerlendirme kuralları
+│   │   └── ui.js              küçük yardımcılar
+│   └── dev/kamera-test.html   telefon kamera testi
+├── server/                    opsiyonel gaz servisi (Node + viem)
+│   ├── index.js               POST /fund {address} → bir kez küçük MON, IP ve günlük limit
+│   └── .env.example
+└── scripts/export-abi.sh      kontrat değişince web/js/abi.js'i yeniler
 ```
+
+**Kurallar:** Sayfalar ortak modülleri kullanır, zincir çağrısı sadece `chain.js` ve `session.js` içinde yapılır. Kontrat değişirse `scripts/export-abi.sh` çalıştırılır. `.env` ve özel anahtarlar asla commit edilmez.
+
+**Yerelde çalıştırma:** `npx serve .` → `http://localhost:3000/web/`. Telefonda kamera için HTTPS gerekli: GitHub Pages ya da `ngrok`.
 
 ## 13. Öncelikler (16:30 teslim)
 

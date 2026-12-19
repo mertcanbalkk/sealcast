@@ -1,0 +1,71 @@
+// Oturum anahtarı: kullanıcı cüzdan görmez. Mühürleri bu anahtar imzalar.
+// Nonce yerelde tutulur, böylece bir işlemin cevabını beklemeden sıradaki imzalanabilir.
+// Gönderim eth_sendRawTransactionSync ile yapılır: makbuz tek çağrıda döner.
+import { encodeFunctionData } from 'https://esm.sh/viem@2';
+import { generatePrivateKey, privateKeyToAccount } from 'https://esm.sh/viem@2/accounts';
+import { publicClient } from './chain.js';
+import { CHAIN, SEALCAST_ADDRESS } from './config.js';
+import { SEALCAST_ABI } from './abi.js';
+
+const KEY = 'sealcast.sessionKey';
+
+export class Session {
+  constructor(pk) {
+    this.account = privateKeyToAccount(pk);
+    this.address = this.account.address;
+    this.nonce = null;
+    this.maxFeePerGas = null;
+  }
+
+  /** Aynı tarayıcıda tek anahtar. Kayıt sahibi bu adres olur. */
+  static load() {
+    let pk = null;
+    try { pk = localStorage.getItem(KEY); } catch {}
+    if (!pk) {
+      pk = generatePrivateKey();
+      try { localStorage.setItem(KEY, pk); } catch {}
+    }
+    return new Session(pk);
+  }
+
+  async init() {
+    this.nonce = await publicClient.getTransactionCount({ address: this.address, blockTag: 'pending' });
+    const gp = await publicClient.getGasPrice();
+    this.maxFeePerGas = gp * 2n; // ani artışlara pay
+  }
+
+  balance() {
+    return publicClient.getBalance({ address: this.address });
+  }
+
+  /**
+   * Kontrat çağrısını imzalar ve gönderir.
+   * @returns {Promise<{receipt:any, ms:number}>} makbuz ve onay süresi
+   */
+  async call(functionName, args, gas) {
+    if (this.nonce === null) await this.init();
+    const nonce = this.nonce++;
+    const data = encodeFunctionData({ abi: SEALCAST_ABI, functionName, args });
+    const serialized = await this.account.signTransaction({
+      chainId: CHAIN.id,
+      type: 'eip1559',
+      to: SEALCAST_ADDRESS,
+      data,
+      nonce,
+      gas,
+      maxFeePerGas: this.maxFeePerGas,
+      maxPriorityFeePerGas: this.maxFeePerGas / 2n,
+    });
+    const t0 = performance.now();
+    try {
+      const receipt = await publicClient.request({ method: 'eth_sendRawTransactionSync', params: [serialized] });
+      const ms = Math.round(performance.now() - t0);
+      if (receipt.status !== '0x1' && receipt.status !== 'success') throw new Error(`${functionName} reddedildi`);
+      return { receipt, ms };
+    } catch (e) {
+      // Nonce kaymasın: zincirdeki değeri yeniden oku
+      this.nonce = null;
+      throw e;
+    }
+  }
+}

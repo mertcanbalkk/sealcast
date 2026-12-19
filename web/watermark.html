@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<title>Filigran · Sealcast</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="watermark">
+  <div class="wm-qr"><canvas id="qr"></canvas></div>
+  <div class="wm-block" id="block">—</div>
+  <p class="muted">Bu ekranı kayıt boyunca kadrajda tut.</p>
+<script type="module">
+// Her yeni blokta: QR(encodeWatermark(n, hash)), blok numarası ve arka plan rengi (colorForHash)
+import QRCode from 'https://esm.sh/qrcode@1';
+import { watchBlocks } from './js/chain.js';
+import { encodeWatermark, colorForHash } from './js/watermark.js';
+// TODO: P1
+</script>
+</body>
+</html>

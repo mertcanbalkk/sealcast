@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<title>Kayıt · Sealcast</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top"><a href="index.html">🔒 Sealcast</a><a href="verify.html" class="muted">Doğrula</a></header>
+<main>
+  <!-- 1. Hazırlık: mod, (açılışta) koli QR'ı okut, bakiye kontrolü -->
+  <section id="prep" class="card">
+    <h2 id="modeTitle">Kayıt</h2>
+    <div id="shipmentScan" hidden>
+      <p>Koli bandındaki Sealcast QR'ını okut. Bant sağlam görünmeli.</p>
+      <!-- TODO: kamera ile QR okuma (jsQR) → shipmentId -->
+    </div>
+    <p class="muted mono" id="sessionInfo"></p>
+    <button class="btn" id="btnPrepare">Başlangıç kodunu al</button>
+  </section>
+
+  <!-- 2. Kamera + kod + sayaç -->
+  <section id="live" hidden>
+    <div class="camera">
+      <video id="preview" autoplay muted playsinline></video>
+      <div class="overlay top"><span class="code" id="code">—</span><span class="pill" id="countdown"></span></div>
+      <div class="overlay bottom"><span class="pill" id="sealCount">🔒 0</span><span class="pill" id="latency"></span><span class="pill" id="queue"></span></div>
+    </div>
+    <button class="btn" id="btnStart">Kodu oku ve kaydı başlat</button>
+    <button class="btn danger" id="btnStop" hidden>Kaydı bitir</button>
+  </section>
+</main>
+<script type="module">
+// Akış (README §4):
+// 1) Session.load() + bakiye; yoksa GAS_SERVICE_URL'den MON iste
+// 2) getLatestBlock() → codeFromHash(block.hash) → ekranda kod + 256 blok geri sayımı
+// 3) start(codeBlock, packing) veya startUnboxing(codeBlock, shipmentId) → recordingId (Started olayından)
+// 4) openCamera → new Recorder(stream, onChunk); onChunk: HashChain.push → Sealer.push
+// 5) Bitir: recorder.stop() → sealer.drain() → finish(id) → certificate.html?id=..
+import { Session } from './js/session.js';
+import { Sealer } from './js/sealer.js';
+import { HashChain } from './js/hashchain.js';
+import { Recorder, openCamera } from './js/recorder.js';
+import { codeFromHash } from './js/code.js';
+import { getLatestBlock } from './js/chain.js';
+import { $, param, toast } from './js/ui.js';
+const mode = param('mode') || 'single';
+$('#modeTitle').textContent = { single: 'Serbest kayıt', packing: 'Paketleme kaydı (satıcı)', unboxing: 'Kargo açılışı (alıcı)' }[mode];
+$('#shipmentScan').hidden = mode !== 'unboxing';
+// TODO: P0 — yukarıdaki akış
+</script>
+</body>
+</html>

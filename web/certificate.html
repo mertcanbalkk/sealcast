@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<title>Sertifika · Sealcast</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top"><a href="index.html">🔒 Sealcast</a><a href="verify.html" class="muted">Doğrula</a></header>
+<main>
+  <div class="result ok" id="status">🔒 Mühürlendi</div>
+  <section class="card" id="details"><!-- tarih, kod, mühür sayısı, toplam boyut, explorer linki --></section>
+  <section class="card" id="shipment" hidden>
+    <h2>Koli etiketi</h2>
+    <p>Bu QR'ı koli bandının üstüne yapıştır. Alıcı açarken okutacak.</p>
+    <canvas id="labelQr"></canvas>
+  </section>
+  <button class="btn" id="btnDownload">Videoyu indir</button>
+  <button class="btn secondary" id="btnShare">Linki paylaş</button>
+</main>
+<script type="module">
+// certificate.html?id=<recordingId>
+// getRecording(id) → detaylar; role==Packing ise shipmentId'den etiket QR'ı
+// Video: kayıt ekranının IndexedDB/sessionStorage'a bıraktığı Blob (sealcast-<id>.<ext>)
+// TODO: P0
+</script>
+</body>
+</html>

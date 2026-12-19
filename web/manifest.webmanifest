@@ -1,0 +1,9 @@
+{
+  "name": "Sealcast",
+  "short_name": "Sealcast",
+  "description": "Every second, sealed on Monad.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0b10",
+  "theme_color": "#0b0b10"
+}
