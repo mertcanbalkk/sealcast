@@ -17,8 +17,8 @@ export const SEALCAST_ADDRESS = '0x6D3Fb8aCd8814fBDC3B674EC56FB3BAFF44dAcC4';
 // Log aramalarında alt sınır. Deploy'dan hemen önceki faucet işleminin bloğu (güvenli alt sınır).
 export const DEPLOY_BLOCK = 89_469_002n;
 
-// Gaz servisi (opsiyonel). Boşsa kayıt ekranı kullanıcıdan MON göndermesini ister.
-export const GAS_SERVICE_URL = '';
+// Gaz servisi (Vercel /api/fund). Çalışmıyorsa kayıt ekranı elle MON ister.
+export const GAS_SERVICE_URL = '/api';
 
 // Monad ücreti gaz limitine göre alır: limitleri ölçülen değerlere yakın tutun
 // (forge test --isolate --gas-report).
