@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mühür - Kamera Testi</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #0b0b10; color: #eee; }
+  video { width: 100%; max-width: 480px; background: #000; border-radius: 8px; }
+  button { font-size: 16px; padding: 10px 14px; margin: 6px 6px 6px 0; border-radius: 8px; border: 0; background: #7c5cff; color: #fff; }
+  button:disabled { opacity: .4; }
+  #log { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; background: #16161f; padding: 10px; border-radius: 8px; max-height: 45vh; overflow: auto; }
+  .ok { color: #4ade80; } .bad { color: #f87171; }
+</style>
+</head>
+<body>
+<h2>🔒 Mühür kamera testi</h2>
+<p>1) Başlat → 10 sn çek → Durdur. 2) Doğrula: yeşil olmalı. 3) Boz + Doğrula: kırmızı olmalı ve hangi parçadan bozulduğunu söylemeli.</p>
+<video id="preview" autoplay muted playsinline></video><br>
+<button id="start">Başlat</button>
+<button id="stop" disabled>Durdur</button>
+<button id="verify" disabled>Doğrula</button>
+<button id="tamper" disabled>Boz (3. parça) + Doğrula</button>
+<a id="dl" style="display:none;color:#a78bfa">Videoyu indir</a>
+<div id="log"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const log = (m, cls) => { const s = document.createElement('div'); if (cls) s.className = cls; s.textContent = m; $('log').appendChild(s); $('log').scrollTop = 1e9; };
+
+let recorder, stream, chunks = [], seals = [], prevHash = new Uint8Array(32), t0, finalBlob;
+
+const pickMime = () => {
+  const c = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4;codecs=avc1', 'video/mp4'];
+  return c.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+};
+
+// hash_i = sha256(hash_{i-1} || chunkBytes)
+async function chainHash(prev, bytes) {
+  const buf = new Uint8Array(prev.length + bytes.length);
+  buf.set(prev, 0); buf.set(bytes, prev.length);
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+}
+const hex = b => '0x' + [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+
+// Gelen parçaları sırayla işle (async hash'ler karışmasın)
+let queue = Promise.resolve();
+function onChunk(e) {
+  if (!e.data || e.data.size === 0) return;
+  chunks.push(e.data);
+  const idx = chunks.length - 1, at = ((performance.now() - t0) / 1000).toFixed(2);
+  queue = queue.then(async () => {
+    const bytes = new Uint8Array(await e.data.arrayBuffer());
+    prevHash = await chainHash(prevHash, bytes);
+    seals.push({ i: idx, size: bytes.length, hash: hex(prevHash) });
+    // Gerçek uygulamada burada muhurle(kayitId, idx, hash, size) işlemi gönderilecek
+    log(`🔒 #${idx}  t=${at}s  ${bytes.length} bayt  ${hex(prevHash).slice(0, 18)}…`);
+  });
+}
+
+$('start').onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: true });
+  } catch (err) { log('Kamera açılamadı: ' + err.message + ' (HTTPS gerekli)', 'bad'); return; }
+  $('preview').srcObject = stream;
+  const mimeType = pickMime();
+  log('Cihaz: ' + navigator.userAgent);
+  log('Seçilen format: ' + (mimeType || 'varsayılan'));
+  chunks = []; seals = []; prevHash = new Uint8Array(32);
+  recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+  recorder.ondataavailable = onChunk;
+  recorder.onstop = async () => {
+    await queue;
+    finalBlob = new Blob(chunks, { type: recorder.mimeType });
+    const ext = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+    $('dl').href = URL.createObjectURL(finalBlob); $('dl').download = 'muhur-test.' + ext; $('dl').style.display = 'inline';
+    log(`Bitti: ${chunks.length} parça, toplam ${finalBlob.size} bayt`, 'ok');
+    stream.getTracks().forEach(t => t.stop());
+    $('verify').disabled = $('tamper').disabled = false;
+  };
+  t0 = performance.now();
+  recorder.start(1000); // ~1 sn'lik parçalar
+  $('start').disabled = true; $('stop').disabled = false;
+  log('Kayıt başladı');
+};
+
+$('stop').onclick = () => { recorder.stop(); $('stop').disabled = true; $('start').disabled = false; };
+
+// Doğrulama: dosyayı kayıtlı boyutlara göre böl, zinciri yeniden hesapla
+async function verify(blob) {
+  const all = new Uint8Array(await blob.arrayBuffer());
+  const total = seals.reduce((a, s) => a + s.size, 0);
+  if (all.length !== total) log(`Uyarı: dosya ${all.length} bayt, mühürler ${total} bayt`, 'bad');
+  let h = new Uint8Array(32), off = 0;
+  for (const s of seals) {
+    h = await chainHash(h, all.subarray(off, off + s.size)); off += s.size;
+    if (hex(h) !== s.hash) { log(`🔴 Değiştirilmiş: #${s.i}. parçadan itibaren`, 'bad'); return; }
+  }
+  log(`🟢 Orijinal: ${seals.length} mühürün hepsi tutuyor`, 'ok');
+}
+
+$('verify').onclick = () => verify(finalBlob);
+
+$('tamper').onclick = async () => {
+  const all = new Uint8Array(await finalBlob.arrayBuffer());
+  const target = Math.min(3, seals.length - 1);
+  const off = seals.slice(0, target).reduce((a, s) => a + s.size, 0) + 10;
+  all[off] ^= 0xff; // tek baytı boz
+  log(`#${target}. parçada 1 bayt değiştirildi`);
+  verify(new Blob([all]));
+};
+</script>
+</body>
+</html>
