@@ -4,6 +4,6 @@
   "description": "Every second, sealed on Monad.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0b0b10",
-  "theme_color": "#0b0b10"
+  "background_color": "#c49a6c",
+  "theme_color": "#c49a6c"
 }

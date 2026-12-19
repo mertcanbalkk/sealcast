@@ -17,6 +17,9 @@
   .address { display: block; margin: 8px 0; padding: 10px; border-radius: var(--r-label); background: rgba(255, 255, 255, .07); user-select: all; }
   .card .btn.secondary { color: #efeaf8; border-color: var(--wax-hi); }
   .seal-strip { max-height: 78px; overflow-y: auto; }
+  .manual-ship { margin: 8px 0 12px; }
+  .manual-ship input { width: 100%; min-height: 46px; padding: 10px 12px; border: 2px solid var(--wax-hi); border-radius: var(--r-label); background: rgba(255, 255, 255, .07); color: #efeaf8; font: 600 var(--t-0)/1.4 var(--mono); }
+  .manual-ship .btn.secondary { margin-top: 8px; }
 </style>
 </head>
 <body class="dark">
@@ -44,6 +47,10 @@
     </div>
     <div class="seal-strip" id="sealStrip" aria-label="Mühürler"></div>
     <p class="hint" id="hint" role="status"></p>
+    <form id="manualShip" class="manual-ship" hidden>
+      <input id="manualShipInput" autocomplete="off" placeholder="QR okunmuyorsa kargo ID'sini veya etiket linkini yapıştır">
+      <button class="btn secondary" type="submit">Kargoyu kullan</button>
+    </form>
     <button class="btn" id="btnStart">Kaydı başlat</button>
     <button class="btn danger" id="btnStop" hidden>Kaydı bitir</button>
   </section>
@@ -66,7 +73,7 @@ import { Recorder, openCamera } from './js/recorder.js';
 import { scanShipmentId, parseShipmentId } from './js/qrscan.js';
 import { saveVideo, videoName } from './js/videostore.js';
 import { codeFromHash } from './js/code.js';
-import { getLatestBlock, getRecording, getShipment } from './js/chain.js';
+import { getLatestBlock, getRecording, getShipment, watchBlocks } from './js/chain.js';
 import { GAS_LIMITS, GAS_SERVICE_URL, RECORDING, SEALCAST_ADDRESS } from './js/config.js';
 import { $, param, toast, download } from './js/ui.js';
 
@@ -88,7 +95,7 @@ const MIN_SECONDS = 30; // bakiye en az bu kadar kayda yetmeli
 const REFRESH_AT_BLOCKS = 60; // kodun bu kadar blok ömrü kalınca yenisini al
 
 const session = Session.load();
-let stream, codeBlock, shipmentId, recordingId, recorder, sealer, video, codeTimer, clock;
+let stream, codeBlock, shipmentId, recordingId, recorder, sealer, video, stopCodeWatch, clock;
 let recording = false, unsaved = false;
 
 [$('#modeTitle').textContent, $('#modeText').textContent] = MODES[mode];
@@ -124,7 +131,7 @@ $('#btnPrepare').onclick = async () => {
     await $('#preview').play().catch(() => {});
     $('#btnStart').disabled = true;
     await newCode();
-    codeTimer = setInterval(watchCode, 2000);
+    startCodeWatch();
     if (mode === 'unboxing') await findShipment();
     $('#btnStart').disabled = false;
     hint('Kaydı başlat, ardından ekrandaki kodu sesli oku.');
@@ -150,7 +157,8 @@ async function ensureFunds() {
     if ((await session.balance()) >= need) return;
   }
   $('#fundAddress').textContent = session.address;
-  $('#fundNeed').textContent = (Number(need) / 1e18).toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  const needMon = Math.ceil((Number(need) / 1e18) * 100) / 100;
+  $('#fundNeed').textContent = needMon.toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
   $('#fund').hidden = false;
   info('MON bekleniyor…');
   while ((await session.balance().catch(() => 0n)) < need) await sleep(2000);
@@ -164,11 +172,14 @@ $('#btnCopy').onclick = async () => {
 
 // ---------------------------------------------------------------- başlangıç kodu
 
-async function newCode() {
-  const b = await getLatestBlock();
+function setCodeBlock(b) {
   codeBlock = b.number;
   $('#code').textContent = codeFromHash(b.hash);
   showCodeAge(b.number);
+}
+
+async function newCode() {
+  setCodeBlock(await getLatestBlock());
 }
 
 function showCodeAge(latest) {
@@ -178,29 +189,60 @@ function showCodeAge(latest) {
   return left;
 }
 
-async function watchCode() {
-  try {
-    const { number } = await getLatestBlock();
-    if (codeTimer && showCodeAge(number) < REFRESH_AT_BLOCKS) await newCode();
-  } catch { /* bir sonraki turda yeniden denenir */ }
+function startCodeWatch() {
+  stopCodeWatch?.();
+  stopCodeWatch = watchBlocks((b) => {
+    if (!b?.number) return;
+    if (!codeBlock || (showCodeAge(b.number) < REFRESH_AT_BLOCKS && b.hash)) {
+      setCodeBlock(b);
+    }
+  });
 }
 
 // ---------------------------------------------------------------- açılış: koli etiketi
+
+function waitForShipmentId() {
+  return new Promise((resolve) => {
+    const ac = new AbortController();
+    const form = $('#manualShip');
+    const input = $('#manualShipInput');
+    form.hidden = false;
+    const finish = (id) => {
+      ac.abort();
+      form.onsubmit = null;
+      resolve(id);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const id = parseShipmentId(input.value);
+      if (id) { input.value = ''; finish(id); }
+      else hint('Kargo numarası 0x ile başlar ve 66 karakterdir (veya etiket linkini yapıştır).', 'warn');
+    };
+    scanShipmentId($('#preview'), ac.signal).then((id) => {
+      if (id && !ac.signal.aborted) finish(id);
+    });
+  });
+}
 
 async function findShipment() {
   let id = parseShipmentId(param('shipment'));
   for (;;) {
     if (!id) {
       hint('Koli bandındaki Sealcast QR\'ını kameraya göster. Bant sağlam görünmeli.');
-      id = await scanShipmentId($('#preview'), new AbortController().signal);
+      id = await waitForShipmentId();
     }
     try {
       const problem = await shipmentProblem(id);
-      if (!problem) { shipmentId = id; toast('Koli etiketi okundu', 'ok'); return; }
+      if (!problem) {
+        shipmentId = id;
+        $('#manualShip').hidden = true;
+        toast('Koli etiketi okundu', 'ok');
+        return;
+      }
       hint(problem, 'bad');
     } catch (e) { hint(explain(e), 'bad'); }
     id = null;
-    await sleep(3000);
+    await sleep(2000);
   }
 }
 
@@ -218,14 +260,14 @@ async function shipmentProblem(id) {
 $('#btnStart').onclick = async () => {
   $('#btnStart').disabled = true;
   hint('Kayıt Monad\'da açılıyor…');
-  clearInterval(codeTimer);
-  codeTimer = null;
+  stopCodeWatch?.();
+  stopCodeWatch = null;
   try {
     recordingId = await openRecording();
   } catch (e) {
     hint(`Kayıt açılamadı: ${explain(e)}`, 'bad');
     await newCode().catch(() => {});
-    codeTimer = setInterval(watchCode, 2000);
+    startCodeWatch();
     $('#btnStart').disabled = false;
     return;
   }

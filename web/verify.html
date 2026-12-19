@@ -44,6 +44,7 @@
     <p class="muted">Filigran</p>
     <div class="timeline" id="wmTimeline"></div>
     <p id="wmSummary" role="status"></p>
+    <button class="btn secondary" id="btnScanWm" type="button" hidden>Filigranı tara</button>
   </section>
   <video id="player" controls playsinline hidden></video>
 </main>
@@ -124,32 +125,49 @@ function cell(kind, title) {
 
 async function watermark(me, file, r, res) {
   const player = $('#player');
+  const btnScan = $('#btnScanWm');
+  btnScan.hidden = true;
+  btnScan.onclick = null;
   if (player.src) URL.revokeObjectURL(player.src);
   player.src = URL.createObjectURL(file);
   player.hidden = false;
   $('#wmTimeline').replaceChildren(...res.seals.map(() => cell('', '')));
   if (!res.ok) { $('#wmSummary').textContent = 'Dosya mühürlerle tutmadığı için filigrana bakılmadı.'; return; }
 
-  $('#wmSummary').textContent = 'Filigran aranıyor…';
-  const found = await readWatermarks(player, (s) => {
-    if (me === run) $('#wmSummary').textContent = `Filigran aranıyor… ${Math.min(s + 1, res.seals.length)}/${res.seals.length} saniye`;
-  });
-  if (me !== run) return;
-  player.playbackRate = 1;
-  player.muted = false;
-  player.currentTime = 0;
-  if (!found.size) {
-    $('#wmSummary').textContent = 'Bu videoda filigran ekranı görünmüyor. Dosyanın değişmediği mühürlerle gösterildi; çekimin her saniyesinin canlı olduğunu ise ancak filigran gösterir.';
-    return;
-  }
-  const verdicts = await judgeWatermarks(found, r, res.seals);
-  if (me !== run) return;
-  const kind = (v) => (v === 'ok' ? 'ok' : v === 'unreadable' || v === 'unknown' ? '' : 'bad');
-  $('#wmTimeline').replaceChildren(...verdicts.map((v, i) => cell(kind(v), `${i + 1}. saniye · ${WM_TEXT[v] || 'filigran doğru'}`)));
-  const ok = verdicts.filter((v) => v === 'ok').length;
-  const bad = verdicts.findIndex((v) => kind(v) === 'bad');
-  $('#wmSummary').textContent = `${ok}/${verdicts.length} saniye filigranla doğrulandı.`
-    + (bad >= 0 ? ` Şüpheli: ${bad + 1}. saniyede ${WM_TEXT[verdicts[bad]]}.` : '');
+  const scan = async () => {
+    btnScan.hidden = true;
+    $('#wmSummary').textContent = 'Filigran aranıyor…';
+    let found;
+    try {
+      found = await readWatermarks(player, (s) => {
+        if (me === run) $('#wmSummary').textContent = `Filigran aranıyor… ${Math.min(s + 1, res.seals.length)}/${res.seals.length} saniye`;
+      });
+    } catch {
+      if (me !== run) return;
+      $('#wmSummary').textContent = 'Tarayıcı videoyu otomatik oynatmadı. Filigranı taramak için düğmeye bas.';
+      btnScan.hidden = false;
+      btnScan.onclick = scan;
+      return;
+    }
+    if (me !== run) return;
+    player.playbackRate = 1;
+    player.muted = false;
+    player.currentTime = 0;
+    if (!found.size) {
+      $('#wmSummary').textContent = 'Bu videoda filigran ekranı görünmüyor. Dosyanın değişmediği mühürlerle gösterildi; çekimin her saniyesinin canlı olduğunu ise ancak filigran gösterir.';
+      return;
+    }
+    const verdicts = await judgeWatermarks(found, r, res.seals);
+    if (me !== run) return;
+    const kind = (v) => (v === 'ok' ? 'ok' : v === 'unreadable' || v === 'unknown' ? '' : 'bad');
+    $('#wmTimeline').replaceChildren(...verdicts.map((v, i) => cell(kind(v), `${i + 1}. saniye · ${WM_TEXT[v] || 'filigran doğru'}`)));
+    const ok = verdicts.filter((v) => v === 'ok').length;
+    const bad = verdicts.findIndex((v) => kind(v) === 'bad');
+    $('#wmSummary').textContent = `${ok}/${verdicts.length} saniye filigranla doğrulandı.`
+      + (bad >= 0 ? ` Şüpheli: ${bad + 1}. saniyede ${WM_TEXT[verdicts[bad]]}.` : '');
+  };
+
+  await scan();
 }
 </script>
 </body>

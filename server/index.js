@@ -16,8 +16,8 @@ const account = privateKeyToAccount(env.FUNDER_PRIVATE_KEY);
 const wallet = createWalletClient({ account, chain, transport: rpc() });
 const pub = createPublicClient({ chain, transport: rpc() });
 
-const DRIP = parseEther(env.DRIP_MON || '0.02');
-const CAP = parseEther(env.DAILY_CAP_MON || '5');
+const DRIP = parseEther(env.DRIP_MON || '0.5');
+const CAP = parseEther(env.DAILY_CAP_MON || '10');
 const funded = new Set(); // adres başına bir kez
 const perIp = new Map(); // IP başına günde 5
 let spentToday = 0n;
@@ -39,7 +39,10 @@ http.createServer(async (req, res) => {
   if (new Date().toDateString() !== day) { day = new Date().toDateString(); spentToday = 0n; perIp.clear(); }
   let body = '';
   for await (const c of req) body += c;
-  const { address } = JSON.parse(body || '{}');
+  let parsed;
+  try { parsed = JSON.parse(body || '{}'); }
+  catch { return json(res, 400, { error: 'geçersiz JSON' }); }
+  const { address } = parsed;
   const ip = req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;
 
   if (!isAddress(address || '')) return json(res, 400, { error: 'geçersiz adres' });

@@ -14,14 +14,17 @@ const STALL_MS = 5000;
 export function readWatermarks(video, onSecond = () => {}) {
   const read = createQrReader();
   const found = new Map();
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let timer;
     let active = true;
-    const done = () => {
+    const cleanup = () => {
       active = false;
       clearTimeout(timer);
       video.removeEventListener('ended', done);
       video.pause();
+    };
+    const done = () => {
+      cleanup();
       resolve(found);
     };
     const alive = () => { clearTimeout(timer); timer = setTimeout(done, STALL_MS); };
@@ -46,7 +49,10 @@ export function readWatermarks(video, onSecond = () => {}) {
     video.playbackRate = SPEED;
     alive();
     next();
-    video.play().catch(done);
+    video.play().catch((err) => {
+      cleanup();
+      reject(err);
+    });
   });
 }
 
