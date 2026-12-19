@@ -3,31 +3,158 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b10">
+<meta name="theme-color" content="#c49a6c">
 <title>Kargo · Sealcast</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
+<style>
+  [hidden] { display: none !important; }
+  input { width: 100%; min-height: var(--tap); padding: 12px 14px; border: 2.5px solid var(--ink); border-radius: var(--r-label); background: transparent; color: inherit; font: 600 var(--t-1)/1.4 var(--font); }
+  label { display: block; font-weight: 700; margin: 14px 0 6px; }
+  .pair video { max-height: 60dvh; margin-top: 10px; }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+  .counts b { font-size: var(--t-3); margin-right: 6px; }
+</style>
 </head>
 <body>
 <header class="top"><a href="index.html" class="wordmark">Sealcast</a><a href="verify.html">Doğrula</a></header>
 <main class="wide">
   <h1>Kargo</h1>
-  <div class="result" id="outcome" hidden></div>
-  <div class="pair">
-    <section class="card"><h2>📦 Paketleme (satıcı)</h2><div id="packing"></div></section>
-    <section class="card"><h2>📭 Açılış (alıcı)</h2><div id="unboxing"></div></section>
+  <div class="result" id="outcome" role="status"></div>
+  <form class="card" id="find" hidden>
+    <label for="shipId">Kargo numarası ya da etiket linki</label>
+    <input id="shipId" autocomplete="off" placeholder="0x…">
+    <button class="btn" style="margin-top:16px">Kargoyu göster</button>
+  </form>
+  <div id="content" hidden>
+    <section class="card" id="report" hidden>
+      <h2 style="margin-top:0">Kargo nasıl geldi?</h2>
+      <p>Cevabın Monad'a yazılır ve satıcının siciline işlenir. Sonradan değiştirilemez.</p>
+      <button class="btn" id="btnIntact">Sağlam</button>
+      <button class="btn danger" id="btnDamaged">Hasarlı</button>
+    </section>
+    <div class="pair">
+      <section class="card"><h2 style="margin-top:0">📦 Paketleme (satıcı)</h2><div id="packing"></div></section>
+      <section class="card"><h2 style="margin-top:0">📭 Açılış (alıcı)</h2><div id="unboxing"></div></section>
+    </div>
+    <section class="card"><h2 style="margin-top:0">Satıcı sicili</h2><div id="seller"></div></section>
   </div>
-  <section class="card"><h2>Satıcı sicili</h2><div id="seller"></div></section>
-  <section class="card" id="report" hidden>
-    <h2>Kargo nasıl geldi?</h2>
-    <button class="btn" id="btnIntact">Sağlam</button>
-    <button class="btn danger" id="btnDamaged">Hasarlı</button>
-  </section>
 </main>
 <script type="module">
 // shipment.html?s=<shipmentId>
-// getShipment(s) → iki kayıt + sonuç + satıcı sicili; alıcı oturumu ise reportOutcome
-// TODO: P1
+import { getShipment } from './js/chain.js';
+import { Session } from './js/session.js';
+import { checkFile, describe, recordingRows, rows, link, page, explainError } from './js/evidence.js';
+import { parseShipmentId } from './js/qrscan.js';
+import { loadVideo } from './js/videostore.js';
+import { $, param, toast, fmtTime } from './js/ui.js';
+
+// Monad testnet'te eth_estimateGas ile ölçüldü: ilk bildirim 92.350 gaz
+const REPORT_GAS = 106_000n;
+const OUTCOME = { pending: 0, intact: 1, damaged: 2 };
+const session = Session.load();
+const shipmentId = parseShipmentId(param('s'));
+const el = (tag, props) => Object.assign(document.createElement(tag), props);
+const outcome = (text, kind = '') => { $('#outcome').textContent = text; $('#outcome').className = `result ${kind}`; };
+
+$('#find').onsubmit = (e) => {
+  e.preventDefault();
+  const id = parseShipmentId($('#shipId').value);
+  if (id) location.search = new URLSearchParams({ s: id });
+  else outcome('Kargo numarası 0x ile başlar ve 66 karakterdir.', 'warn');
+};
+$('#btnIntact').onclick = () => report(false);
+$('#btnDamaged').onclick = () => report(true);
+
+if (shipmentId) {
+  outcome('Kargo Monad\'dan okunuyor…');
+  show().catch((e) => outcome(explainError(e), 'bad'));
+} else $('#find').hidden = false;
+
+async function show() {
+  const [s, packing, unboxing, seller] = await getShipment(shipmentId);
+  if (s.packingId === 0n) {
+    $('#find').hidden = false;
+    outcome('Bu kargo Sealcast\'te kayıtlı değil.', 'bad');
+    return;
+  }
+  showStatus(s, packing, unboxing, seller);
+  $('#content').hidden = false;
+  // Sırayla: iki taraf aynı anda mühür okursa RPC hız sınırına takılabilir
+  await side($('#packing'), s.packingId, packing);
+  await side($('#unboxing'), s.unboxingId, unboxing);
+}
+
+function showStatus(s, packing, unboxing, seller) {
+  const counts = el('div', { className: 'counts' });
+  for (const [n, t] of [[seller.shipped, 'gönderilen'], [seller.intact, 'sağlam'], [seller.damaged, 'hasarlı']]) {
+    const span = el('span');
+    span.append(el('b', { textContent: n }), t);
+    counts.append(span);
+  }
+  $('#seller').replaceChildren(counts, el('p', { className: 'hash muted', textContent: s.seller }));
+
+  if (s.outcome === OUTCOME.intact) outcome(`Alıcı kargoyu sağlam olarak bildirdi · ${fmtTime(s.reportedAt)}`, 'ok');
+  else if (s.outcome === OUTCOME.damaged) outcome(`Alıcı kargoyu hasarlı olarak bildirdi · ${fmtTime(s.reportedAt)}`, 'bad');
+  else if (!packing.finished) outcome('Satıcı paketleme kaydını henüz bitirmedi.', 'warn');
+  else if (s.unboxingId === 0n) outcome('Kargo paketlendi, alıcı henüz açmadı.');
+  else if (!unboxing.finished) outcome('Alıcı açılış kaydını henüz bitirmedi.', 'warn');
+  else outcome('Kargo açıldı, alıcının bildirimi bekleniyor.', 'warn');
+  const mine = unboxing.owner.toLowerCase() === session.address.toLowerCase();
+  $('#report').hidden = !(mine && unboxing.finished && s.outcome === OUTCOME.pending);
+}
+
+/** Kayıt bilgisi + video. Video zincirde değil: bu cihazda varsa açılır, yoksa dosyası seçilir. */
+async function side(box, id, r) {
+  if (id === 0n) {
+    box.replaceChildren(el('p', { textContent: 'Henüz kayıt yok.' }));
+    return;
+  }
+  const info = el('div');
+  rows(info, recordingRows(id, r));
+  const result = el('p', { className: 'result' });
+  const video = el('video', { controls: true, playsInline: true, hidden: true });
+  const input = el('input', { type: 'file', accept: 'video/*,.webm,.mp4', id: `file-${id}` });
+  const label = el('label', { htmlFor: input.id, textContent: 'Videoyu göster ve kontrol et' });
+  let turn = 0;
+  const open = async (file) => {
+    const me = ++turn;
+    if (video.src) URL.revokeObjectURL(video.src);
+    video.src = URL.createObjectURL(file);
+    video.hidden = false;
+    result.className = 'result';
+    result.textContent = 'Kontrol ediliyor…';
+    try {
+      const res = await checkFile(id, r, file);
+      if (me !== turn) return;
+      result.className = `result ${res.ok ? 'ok' : 'bad'}`;
+      result.textContent = `${res.ok ? '🟢 Orijinal.' : '🔴 Değiştirilmiş.'} ${describe(res)}`;
+    } catch (e) {
+      if (me === turn) { result.className = 'result warn'; result.textContent = explainError(e); }
+    }
+  };
+  input.onchange = () => input.files[0] && open(input.files[0]);
+  const more = el('p');
+  more.append(link('Sertifika', page('certificate', { id })), ' · ', link('Ayrıntılı doğrula', page('verify', { id })));
+  box.replaceChildren(info, video, result, label, input, more);
+  const saved = await loadVideo(id).catch(() => null);
+  if (saved && !turn) await open(saved.blob);
+}
+
+async function report(damaged) {
+  if (!confirm(`Kargoyu ${damaged ? 'HASARLI' : 'SAĞLAM'} olarak bildireceksin. Bu cevap değiştirilemez. Onaylıyor musun?`)) return;
+  $('#btnIntact').disabled = $('#btnDamaged').disabled = true;
+  try {
+    await session.call('reportOutcome', [shipmentId, damaged], REPORT_GAS);
+    toast('Bildirimin Monad\'a yazıldı', 'ok');
+  } catch (e) {
+    // Cevabı yolda kaybolmuş olabilir: aşağıda ekran zincirdeki duruma göre yenilenir
+    toast(explainError(e), 'error', 5000);
+  }
+  // Yalnızca durum ve sicil yenilenir, açık videolar yerinde kalır
+  await getShipment(shipmentId).then((x) => showStatus(...x)).catch((e) => outcome(explainError(e), 'bad'));
+  $('#btnIntact').disabled = $('#btnDamaged').disabled = false;
+}
 </script>
 </body>
 </html>
