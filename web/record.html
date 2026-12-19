@@ -36,6 +36,24 @@
     </nav>
     <h2 id="modeTitle" style="margin-top:0">Kayıt</h2>
     <p id="modeText"></p>
+    <details class="meta-box" style="margin:10px 0 12px">
+      <summary style="cursor:pointer;font-weight:700;font-size:.9rem;color:#c7c3dc">+ Kargo / Sipariş bilgileri ekle (opsiyonel)</summary>
+      <div style="display:grid;gap:8px;margin-top:10px">
+        <input id="metaOrder" placeholder="Sipariş veya takip no (ör. #TY-98421)">
+        <select id="metaCarrier">
+          <option value="">Kargo firması (opsiyonel)</option>
+          <option>Yurtiçi Kargo</option>
+          <option>Aras Kargo</option>
+          <option>MNG Kargo</option>
+          <option>Trendyol Express</option>
+          <option>HepsiJET</option>
+          <option>Sürat Kargo</option>
+          <option>PTT Kargo</option>
+          <option>Diğer</option>
+        </select>
+        <input id="metaNote" placeholder="Ürün / kısa not (ör. Kırılabilir cam ürün)">
+      </div>
+    </details>
     <div id="fund" hidden>
       <p>Mühürlerin işlem ücreti için bu adrese <b id="fundNeed"></b> test MON gönder. Bakiye gelince kendiliğinden devam eder.</p>
       <span class="hash address" id="fundAddress"></span>
@@ -354,8 +372,11 @@ async function openRecording() {
   return BigInt(receipt.logs[0].topics[1]);
 }
 
+const sealLatencies = [];
+
 function showSeals({ sealed, queued, ms, error, txHash }) {
   if (txHash) lastTxHash = txHash;
+  if (ms) sealLatencies.push(ms);
   $('#sealCount').textContent = `🔒 ${sealed}`;
   $('#queue').hidden = queued < 2;
   $('#queue').textContent = `${queued} bekliyor`;
@@ -385,10 +406,24 @@ async function stopRecording() {
   $('#btnStop').disabled = true;
   clearInterval(clock);
   hint('Son mühürler yazılıyor…');
+  const prev = $('#preview');
+  const resolution = prev.videoWidth ? `${prev.videoWidth}×${prev.videoHeight}` : null;
   const blob = await recorder.stop();
   video = { blob, name: videoName(recordingId, recorder.extension) };
+  const avgConfirmMs = sealLatencies.length
+    ? Math.round(sealLatencies.reduce((a, b) => a + b, 0) / sealLatencies.length)
+    : null;
+  const meta = {
+    orderNo: $('#metaOrder')?.value.trim() || null,
+    carrier: $('#metaCarrier')?.value.trim() || null,
+    note: $('#metaNote')?.value.trim() || null,
+    resolution,
+    codec: recorder.rec.mimeType || null,
+    avgConfirmMs,
+    camera: facingMode,
+  };
   // Önce videoyu güvene al: ağ kopuk olsa bile çekim kaybolmasın
-  try { await saveVideo(recordingId, blob, recorder.extension); unsaved = false; }
+  try { await saveVideo(recordingId, blob, recorder.extension, meta); unsaved = false; }
   catch { toast('Video tarayıcıya kaydedilemedi, indirmeyi unutma', 'error', 6000); }
   await sealRemaining();
 }

@@ -17,9 +17,10 @@
   .seals-list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(29, 26, 43, .12); }
   details summary { cursor: pointer; font-weight: 700; }
   @media print {
-    body { background: #fff; }
-    header, main > *:not(#shipment), #shipment > *:not(.label) { display: none !important; }
-    #shipment { box-shadow: none; padding: 0; }
+    body { background: #fff !important; }
+    header, video, .btn, #sealsCard { display: none !important; }
+    body.print-label main > *:not(#shipment), body.print-label #shipment > *:not(.label) { display: none !important; }
+    .card { box-shadow: none; border: 1px solid #ccc; }
   }
 </style>
 </head>
@@ -51,6 +52,7 @@
   <a class="btn" id="btnShipment" hidden>Kargo sayfasını aç</a>
   <button class="btn" id="btnDownload" hidden>Videoyu indir</button>
   <a class="btn secondary" id="btnVerify" hidden>Bu kaydı doğrula</a>
+  <button class="btn secondary" id="btnPrintReport" type="button" hidden>Kanıt raporunu yazdır / PDF</button>
   <button class="btn secondary" id="btnProofJson" type="button" hidden>Kanıt belgesini indir (JSON)</button>
   <button class="btn secondary" id="btnShare" hidden>Linki paylaş</button>
 </main>
@@ -100,7 +102,16 @@ async function loadSealsFast(recId, r) {
   return getSeals(recId, r.startBlock, r.lastSealBlock, 100n);
 }
 
-$('#btnPrint').onclick = () => print();
+$('#btnPrint').onclick = () => {
+  document.body.classList.add('print-label');
+  print();
+};
+$('#btnPrintReport').onclick = () => {
+  document.body.classList.remove('print-label');
+  print();
+};
+addEventListener('afterprint', () => document.body.classList.remove('print-label'));
+
 $('#btnShare').onclick = async () => {
   const data = { title: `Sealcast kaydı ${id}`, url: location.href };
   try {
@@ -111,15 +122,25 @@ $('#btnShare').onclick = async () => {
 
 try {
   if (!/^\d+$/.test(id || '')) throw new Error('Linkte kayıt numarası yok.');
-  const r = await loadRecordingFast(id);
+  const [r, v] = await Promise.all([loadRecordingFast(id), loadVideo(id).catch(() => null)]);
   if (!r) throw new Error(`${id} numaralı kayıt bulunamadı.`);
   if (r.finished) status(`🔒 Mühürlendi: ${r.sealCount} mühür Monad'da`, 'ok');
   else status('Bu kayıt henüz kapatılmamış.', 'warn');
   const mb = (Number(r.totalBytes) / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
-  rows($('#details'), [...recordingRows(id, r), ['Boyut', `${mb} MB`], ['Kontrat', contractLink()]]);
+  const detailItems = [...recordingRows(id, r), ['Boyut', `${mb} MB`]];
+  if (r.lastSealBlock) detailItems.push(['Son blok', blockLink(r.lastSealBlock)]);
+  const m = v?.meta;
+  if (m?.orderNo) detailItems.push(['Sipariş / Takip', m.orderNo]);
+  if (m?.carrier) detailItems.push(['Kargo firması', m.carrier]);
+  if (m?.note) detailItems.push(['Ürün / Not', m.note]);
+  if (m?.resolution) detailItems.push(['Çözünürlük', m.resolution]);
+  if (m?.avgConfirmMs) detailItems.push(['Ort. onay süresi', `${(m.avgConfirmMs / 1000).toFixed(2).replace('.', ',')} sn`]);
+  if (m?.codec) detailItems.push(['Video biçimi', m.codec]);
+  detailItems.push(['Kontrat', contractLink()]);
+  rows($('#details'), detailItems);
   $('#details').hidden = false;
   $('#btnVerify').href = page('verify', { id });
-  $('#btnVerify').hidden = $('#btnShare').hidden = $('#btnProofJson').hidden = false;
+  $('#btnVerify').hidden = $('#btnShare').hidden = $('#btnProofJson').hidden = $('#btnPrintReport').hidden = false;
 
   let cachedSeals = null;
   $('#btnProofJson').onclick = async () => {
@@ -144,6 +165,7 @@ try {
         totalBytes: String(r.totalBytes),
         head: r.head,
         shipmentId: r.shipmentId,
+        metadata: m || null,
         seals: seals.map((s) => ({ index: s.index, hash: s.hash, size: s.size, blockNumber: String(s.blockNumber) })),
       };
       download(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }), `sealcast-proof-${id}.json`);
@@ -194,7 +216,6 @@ try {
     $('#shipment').hidden = false;
   }
   // Video yalnızca çekildiği cihazda bulunur
-  const v = await loadVideo(id).catch(() => null);
   if (v) {
     $('#player').src = URL.createObjectURL(v.blob);
     $('#player').hidden = $('#btnDownload').hidden = false;

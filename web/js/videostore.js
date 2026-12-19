@@ -32,10 +32,10 @@ async function run(mode, fn) {
 export const videoName = (id, ext) => `sealcast-${id}.${ext}`;
 
 /** @param {bigint|number|string} id kayıt ID'si */
-export const saveVideo = (id, blob, ext) =>
-  run('readwrite', (s) => s.put({ id: String(id), blob, name: videoName(id, ext), savedAt: Date.now() }));
+export const saveVideo = (id, blob, ext, meta = null) =>
+  run('readwrite', (s) => s.put({ id: String(id), blob, name: videoName(id, ext), savedAt: Date.now(), meta }));
 
-/** @returns {Promise<{id:string, blob:Blob, name:string, savedAt:number}|undefined>} */
+/** @returns {Promise<{id:string, blob:Blob, name:string, savedAt:number, meta?:object}|undefined>} */
 export const loadVideo = (id) => run('readonly', (s) => s.get(String(id)));
 
 /** Bu cihazda saklanan tüm kayıtlar (en yeni üstte). */

@@ -12,6 +12,11 @@
   .pair video { max-height: 60dvh; margin-top: 10px; }
   .counts { display: flex; flex-wrap: wrap; gap: 8px 28px; }
   .counts b { font-size: var(--t-3); margin-right: 6px; }
+  @media print {
+    body { background: #fff !important; }
+    header, .btn, input, label, video, #report { display: none !important; }
+    .card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
+  }
 </style>
 </head>
 <body>
@@ -38,6 +43,7 @@
       <section class="card"><h2 style="margin-top:0">📭 Açılış (alıcı)</h2><div id="unboxing"></div></section>
     </div>
     <section class="card"><h2 style="margin-top:0">Satıcı sicili</h2><div id="seller"></div></section>
+    <button class="btn secondary" id="btnPrintReport" type="button" onclick="window.print()">Anlaşmazlık raporunu yazdır / PDF</button>
   </div>
 </main>
 <script type="module">
