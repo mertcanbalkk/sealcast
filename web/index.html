@@ -7,7 +7,7 @@
 <meta name="description" content="Kargoyu açarken çektiğin videonun her saniyesi Monad'a mühürlenir. Kimse sonradan değiştiremez.">
 <title>Sealcast · Videon artık kanıt</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=3">
 </head>
 <body>
 <header class="top">
@@ -16,58 +16,64 @@
 </header>
 
 <main>
-  <section class="hero" aria-label="Canlı Monad mührü">
-    <div class="hero-space"></div>
-    <div class="tape" style="position:absolute;left:0;right:0;top:calc(26px + min(58vw,232px)/2 - 27px)"></div>
-    <div class="seal" role="img" aria-live="off" aria-label="Monad'ın en son bloğu">
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <defs>
-          <radialGradient id="wax" cx="38%" cy="32%" r="75%">
-            <stop offset="0" stop-color="#9d8bff"/>
-            <stop offset=".45" stop-color="#5b3fd9"/>
-            <stop offset="1" stop-color="#2a1873"/>
-          </radialGradient>
-          <path id="ring" d="M100,100 m-66,0 a66,66 0 1,1 132,0 a66,66 0 1,1 -132,0"/>
-        </defs>
-        <!-- erimiş mum kenarı -->
-        <path fill="url(#wax)" d="M101 8c14 1 22 9 34 11 13 3 27 2 35 13 8 10 4 23 9 35 5 12 16 22 14 36-2 13-14 20-19 32-5 11-3 25-13 33-10 9-24 6-36 11-12 4-21 14-35 13-14-1-22-12-34-17-12-5-27-5-35-15s-4-24-9-36C7 121-3 111 1 97c3-13 16-19 21-31 5-11 3-25 13-33 10-9 24-6 36-11 11-5 18-15 30-14z"/>
-        <!-- basılmış iç halka -->
-        <circle cx="100" cy="100" r="76" fill="none" stroke="#2a1873" stroke-opacity=".55" stroke-width="3"/>
-        <circle cx="100" cy="100" r="56" fill="#4a30bf" stroke="#9d8bff" stroke-opacity=".35" stroke-width="1.5"/>
-        <text font-family="Archivo" font-weight="800" font-size="11.5" letter-spacing="3.2" fill="#c9bfff" fill-opacity=".85">
-          <textPath href="#ring" startOffset="0" textLength="408" lengthAdjust="spacing">SEALCAST · MONAD MÜHRÜ · SEALCAST · MONAD MÜHRÜ ·</textPath>
-        </text>
-        <text x="100" y="86" text-anchor="middle" font-family="Archivo" font-weight="700" font-size="11" fill="#d9d2ff" fill-opacity=".8">BLOK</text>
-        <text id="blockNo" class="seal-block" x="100" y="112" text-anchor="middle" font-size="21" fill="#fff">———</text>
-        <text id="blockRate" x="100" y="130" text-anchor="middle" font-family="Archivo" font-weight="600" font-size="9.5" fill="#d9d2ff" fill-opacity=".8"> </text>
-      </svg>
+  <section class="hero-banner" aria-label="Canlı Monad mührü">
+    <div class="tape" aria-hidden="true"></div>
+    <div class="hero-top">
+      <div class="hero-seal-wrap">
+        <div class="seal" role="img" aria-live="off" aria-label="Monad'ın en son bloğu">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <radialGradient id="wax" cx="38%" cy="32%" r="75%">
+                <stop offset="0" stop-color="#9d8bff"/>
+                <stop offset=".45" stop-color="#5b3fd9"/>
+                <stop offset="1" stop-color="#2a1873"/>
+              </radialGradient>
+              <path id="ring" d="M100,100 m-66,0 a66,66 0 1,1 132,0 a66,66 0 1,1 -132,0"/>
+            </defs>
+            <path fill="url(#wax)" d="M101 8c14 1 22 9 34 11 13 3 27 2 35 13 8 10 4 23 9 35 5 12 16 22 14 36-2 13-14 20-19 32-5 11-3 25-13 33-10 9-24 6-36 11-12 4-21 14-35 13-14-1-22-12-34-17-12-5-27-5-35-15s-4-24-9-36C7 121-3 111 1 97c3-13 16-19 21-31 5-11 3-25 13-33 10-9 24-6 36-11 11-5 18-15 30-14z"/>
+            <circle cx="100" cy="100" r="76" fill="none" stroke="#2a1873" stroke-opacity=".55" stroke-width="3"/>
+            <circle cx="100" cy="100" r="56" fill="#4a30bf" stroke="#c9bfff" stroke-opacity=".4" stroke-width="1.5"/>
+            <text font-family="Plus Jakarta Sans" font-weight="800" font-size="11" letter-spacing="3" fill="#dcd5ff" fill-opacity=".9">
+              <textPath href="#ring" startOffset="0" textLength="408" lengthAdjust="spacing">SEALCAST · MONAD MÜHRÜ · SEALCAST · MONAD MÜHRÜ ·</textPath>
+            </text>
+            <text x="100" y="86" text-anchor="middle" font-family="Plus Jakarta Sans" font-weight="700" font-size="10.5" fill="#d9d2ff" fill-opacity=".85">BLOK</text>
+            <text id="blockNo" class="seal-block" x="100" y="112" text-anchor="middle" font-size="21" fill="#fff">———</text>
+            <text id="blockRate" x="100" y="130" text-anchor="middle" font-family="Plus Jakarta Sans" font-weight="600" font-size="9.5" fill="#d9d2ff" fill-opacity=".85"> </text>
+          </svg>
+        </div>
+      </div>
+      <div class="live-chip"><span class="dot"></span><span id="liveText">Monad'a bağlanılıyor…</span></div>
+      <h1>Kargoyu açarken çektiğin video, artık kanıt.</h1>
+      <p class="lead">Kayıt boyunca her saniye Monad'a mühürlenir. Videonu sonradan kimse değiştiremez, biz dahil.</p>
+    </div>
+    <div class="hero-cta">
+      <a class="btn" href="record.html?mode=unboxing">📦 Kargoyu açmaya başla</a>
+      <a class="btn secondary" href="record.html?mode=packing">🔒 Paketlerken mühürle</a>
     </div>
   </section>
-  <p class="live-note"><span class="dot"></span><span id="liveText">Monad'a bağlanılıyor</span></p>
 
-  <h1>Kargoyu açarken çektiğin video, artık kanıt.</h1>
-  <p class="lead">Kayıt boyunca her saniye Monad'a mühürlenir. Videoyu sonradan kimse değiştiremez, biz dahil.</p>
-
-  <a class="btn" href="record.html?mode=unboxing">Kargoyu açmaya başla</a>
-  <a class="btn secondary" href="record.html?mode=packing">Paketlerken mühürle</a>
-  <a class="btn secondary" href="record.html?mode=single">Serbest kayıt</a>
-  <p style="margin:10px 0 0;display:flex;flex-wrap:wrap;gap:8px 20px">
-    <a class="textlink" href="verify.html">Elindeki bir videoyu doğrula</a>
-    <a class="textlink" href="shipment.html">Kargo sorgula</a>
-  </p>
-
-  <h2>Nasıl çalışır</h2>
-  <ol class="steps">
-    <li><span><b>Kodu sesli oku</b>Ekranda Monad'ın son bloğundan gelen bir kod çıkar, örneğin ERCİYES-4821. Videon bu andan önce çekilmiş olamaz.</span></li>
-    <li><span><b>Kargoyu aç</b>Sen çekerken videonun her saniyesinin parmak izi Monad'a yazılır. Videonun kendisi telefonundan çıkmaz.</span></li>
-    <li><span><b>Linki gönder</b>Satıcı videoyu açtığında tek bir saniyesi bile değişmişse hangi saniyeden itibaren bozulduğunu görür.</span></li>
-  </ol>
-
-  <div class="card">
-    <h2 style="margin-top:0">Satıcıysan</h2>
-    <p style="margin:0">Paketlerken kaydını mühürle, koliye Sealcast etiketini yapıştır. Ürünün senden sağlam çıktığı da kayda geçsin.</p>
-    <a class="btn secondary" href="record.html?mode=packing">Paketleme kaydı başlat</a>
-  </div>
+  <section class="action-grid" aria-label="Hızlı işlemler">
+    <a class="action-tile" href="record.html?mode=single">
+      <div class="tile-ico">🎥</div>
+      <b>Serbest kayıt</b>
+      <span>Herhangi bir anı saniye saniye Monad'a mühürle.</span>
+    </a>
+    <a class="action-tile" href="verify.html">
+      <div class="tile-ico">✅</div>
+      <b>Video doğrula</b>
+      <span>Elindeki dosyanın orijinal olup olmadığını anında gör.</span>
+    </a>
+    <a class="action-tile" href="shipment.html">
+      <div class="tile-ico">🔎</div>
+      <b>Kargo sorgula</b>
+      <span>Satıcı ve alıcı videolarını yan yana incele.</span>
+    </a>
+    <a class="action-tile" href="watermark.html">
+      <div class="tile-ico">📱</div>
+      <b>Filigran ekranı</b>
+      <span>İkinci ekranda her blokta değişen canlı QR aç.</span>
+    </a>
+  </section>
 
   <section class="card" id="chainFeed">
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
@@ -78,7 +84,12 @@
     <ul id="recentList" style="list-style:none;padding:0;margin:8px 0 0"></ul>
   </section>
 
-  <p class="muted" style="margin-top:28px">Kayıt sırasında arka planda tutmak için ikinci bir ekranda <a href="watermark.html">filigranı aç</a>.</p>
+  <h2>Nasıl çalışır</h2>
+  <ol class="steps">
+    <li><span><b>Kodu sesli oku</b>Ekranda Monad'ın son bloğundan gelen bir kod çıkar, örneğin ERCİYES-4821. Videon bu andan önce çekilmiş olamaz.</span></li>
+    <li><span><b>Kargoyu aç</b>Sen çekerken videonun her saniyesinin parmak izi Monad'a yazılır. Videonun kendisi telefonundan çıkmaz.</span></li>
+    <li><span><b>Linki gönder</b>Satıcı videoyu açtığında tek bir saniyesi bile değişmişse hangi saniyeden itibaren bozulduğunu görür.</span></li>
+  </ol>
 </main>
 
 <script type="module">
