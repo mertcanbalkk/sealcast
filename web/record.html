@@ -3,23 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b10">
+<meta name="theme-color" content="#15131f">
 <title>Kayıt · Sealcast</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
+<style>
+  [hidden] { display: none !important; }
+  .hint { min-height: 3em; margin: 12px 0 4px; font-weight: 600; }
+  .hint.bad { color: #ff9a9d; }
+  .hint.warn { color: #ffc46b; }
+  .pill.low { background: var(--bad); }
+  .rec::before { content: '●'; color: #ff5a5f; margin-right: 6px; }
+  .address { display: block; margin: 8px 0; padding: 10px; border-radius: var(--r-label); background: rgba(255, 255, 255, .07); user-select: all; }
+  .card .btn.secondary { color: #efeaf8; border-color: var(--wax-hi); }
+  .seal-strip { max-height: 78px; overflow-y: auto; }
+</style>
 </head>
 <body class="dark">
 <header class="top"><a href="index.html" class="wordmark">Sealcast</a><a href="verify.html">Doğrula</a></header>
 <main>
-  <!-- 1. Hazırlık: mod, (açılışta) koli QR'ı okut, bakiye kontrolü -->
+  <!-- 1. Hazırlık: oturum, bakiye, izinler -->
   <section id="prep" class="card">
-    <h2 id="modeTitle">Kayıt</h2>
-    <div id="shipmentScan" hidden>
-      <p>Koli bandındaki Sealcast QR'ını okut. Bant sağlam görünmeli.</p>
-      <!-- TODO: kamera ile QR okuma (jsQR) → shipmentId -->
+    <h2 id="modeTitle" style="margin-top:0">Kayıt</h2>
+    <p id="modeText"></p>
+    <div id="fund" hidden>
+      <p>Mühürlerin işlem ücreti için bu adrese <b id="fundNeed"></b> test MON gönder. Bakiye gelince kendiliğinden devam eder.</p>
+      <span class="hash address" id="fundAddress"></span>
+      <button class="btn secondary" id="btnCopy">Adresi kopyala</button>
     </div>
-    <p class="muted mono" id="sessionInfo"></p>
-    <button class="btn" id="btnPrepare">Başlangıç kodunu al</button>
+    <p class="muted" id="sessionInfo" role="status"></p>
+    <button class="btn" id="btnPrepare">Kamerayı aç ve kodu al</button>
   </section>
 
   <!-- 2. Kamera + kod + sayaç -->
@@ -27,31 +40,313 @@
     <div class="camera">
       <video id="preview" autoplay muted playsinline></video>
       <div class="overlay top"><span class="code" id="code">—</span><span class="pill" id="countdown"></span></div>
-      <div class="overlay bottom"><span class="pill" id="sealCount">🔒 0</span><span class="pill" id="latency"></span><span class="pill" id="queue"></span></div>
+      <div class="overlay bottom"><span class="pill" id="sealCount">🔒 0</span><span class="pill" id="latency" hidden></span><span class="pill" id="queue" hidden></span></div>
     </div>
-    <div class="seal-strip" id="sealStrip" aria-label="Mühürler"><!-- her mühürde <i></i>, bekleyen için <i class="pending"></i> --></div>
-    <button class="btn" id="btnStart">Kodu oku ve kaydı başlat</button>
+    <div class="seal-strip" id="sealStrip" aria-label="Mühürler"></div>
+    <p class="hint" id="hint" role="status"></p>
+    <button class="btn" id="btnStart">Kaydı başlat</button>
     <button class="btn danger" id="btnStop" hidden>Kaydı bitir</button>
+  </section>
+
+  <!-- 3. Bitti: video telefonda, sertifika zincirde -->
+  <section id="done" class="card" hidden>
+    <h2 id="doneTitle" style="margin-top:0"></h2>
+    <p id="doneText"></p>
+    <button class="btn" id="btnRetry" hidden>Mühürlemeyi tamamla</button>
+    <a class="btn" id="btnCertificate" hidden>Sertifikayı aç</a>
+    <button class="btn secondary" id="btnDownload">Videoyu indir</button>
   </section>
 </main>
 <script type="module">
-// Akış (README §4):
-// 1) Session.load() + bakiye; yoksa GAS_SERVICE_URL'den MON iste
-// 2) getLatestBlock() → codeFromHash(block.hash) → ekranda kod + 256 blok geri sayımı
-// 3) start(codeBlock, packing) veya startUnboxing(codeBlock, shipmentId) → recordingId (Started olayından)
-// 4) openCamera → new Recorder(stream, onChunk); onChunk: HashChain.push → Sealer.push
-// 5) Bitir: recorder.stop() → sealer.drain() → finish(id) → certificate.html?id=..
+// Akış (README §4): hazırlık → kod → (açılışta koli QR'ı) → start → kayıt + mühür → finish → sertifika
 import { Session } from './js/session.js';
 import { Sealer } from './js/sealer.js';
 import { HashChain } from './js/hashchain.js';
 import { Recorder, openCamera } from './js/recorder.js';
+import { scanShipmentId, parseShipmentId } from './js/qrscan.js';
+import { saveVideo, videoName } from './js/videostore.js';
 import { codeFromHash } from './js/code.js';
-import { getLatestBlock } from './js/chain.js';
-import { $, param, toast } from './js/ui.js';
-const mode = param('mode') || 'single';
-$('#modeTitle').textContent = { single: 'Serbest kayıt', packing: 'Paketleme kaydı (satıcı)', unboxing: 'Kargo açılışı (alıcı)' }[mode];
-$('#shipmentScan').hidden = mode !== 'unboxing';
-// TODO: P0 — yukarıdaki akış
+import { getLatestBlock, getRecording, getShipment } from './js/chain.js';
+import { GAS_LIMITS, GAS_SERVICE_URL, RECORDING, SEALCAST_ADDRESS } from './js/config.js';
+import { $, param, toast, download } from './js/ui.js';
+
+const MODES = {
+  single: ['Serbest kayıt', 'Videonun her saniyesi çekilirken Monad\'a mühürlenir. Video telefonundan çıkmaz.'],
+  packing: ['Paketleme kaydı (satıcı)', 'Ürünü sağlam göster, kutuya koy ve bantla. Kayıt bitince koli etiketi hazır olur.'],
+  unboxing: ['Kargo açılışı (alıcı)', 'Bandı henüz açma. Önce koli etiketindeki QR\'ı kameraya gösterip kaydı başlatacaksın.'],
+};
+const mode = param('mode') in MODES ? param('mode') : 'single';
+
+// Monad testnet'te eth_estimateGas ile ölçülen ihtiyaç (en pahalı durum) + ~%15 pay.
+// Kargolu akışlar kargo ve satıcı kaydını da yazdığı için config.js'teki genel limitlere sığmıyor.
+const GAS = {
+  start: mode === 'packing' ? 190_000n : GAS_LIMITS.start, // paketleme: 166.123
+  startUnboxing: 180_000n, // 155.927
+  finish: mode === 'packing' ? 78_000n : GAS_LIMITS.finish, // paketleme: 66.126
+};
+const MIN_SECONDS = 30; // bakiye en az bu kadar kayda yetmeli
+const REFRESH_AT_BLOCKS = 60; // kodun bu kadar blok ömrü kalınca yenisini al
+
+const session = Session.load();
+let stream, codeBlock, shipmentId, recordingId, recorder, sealer, video, codeTimer, clock;
+let recording = false, unsaved = false;
+
+[$('#modeTitle').textContent, $('#modeText').textContent] = MODES[mode];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hint = (text, kind = '') => { $('#hint').textContent = text; $('#hint').className = `hint ${kind}`; };
+
+function explain(e) {
+  const m = `${e?.name || ''} ${e?.details || ''} ${e?.shortMessage || ''} ${e?.message || ''}`;
+  if (/NotAllowedError/.test(m)) return 'Kamera ve mikrofon izni gerekiyor. Tarayıcı ayarından izin verip tekrar dene.';
+  if (/NotFoundError/.test(m)) return 'Bu cihazda kamera ya da mikrofon bulunamadı.';
+  if (/NotReadableError/.test(m)) return 'Kamerayı başka bir uygulama kullanıyor. Kapatıp tekrar dene.';
+  if (/insufficient (balance|funds)/i.test(m)) return 'İşlem ücreti için MON bitti.';
+  if (/rate limit|429/i.test(m)) return 'Monad ağı şu an yoğun, birazdan tekrar denenecek.';
+  if (/timeout|timed out|took too long|fetch|network|HTTP request failed/i.test(m)) return 'Monad\'a ulaşılamıyor. Bağlantını kontrol et.';
+  if (/reddedildi/.test(m)) return 'Monad işlemi kabul etmedi.';
+  return e?.shortMessage || e?.message || 'Bilinmeyen hata.';
+}
+
+// ---------------------------------------------------------------- 1. hazırlık
+
+$('#btnPrepare').onclick = async () => {
+  $('#btnPrepare').disabled = true;
+  try {
+    if (/^0x0+$/.test(SEALCAST_ADDRESS)) throw new Error('Kontrat adresi henüz girilmedi (config.js).');
+    info('Kamera açılıyor…');
+    stream ??= await openCamera($('#preview'));
+    info('Bakiye kontrol ediliyor…');
+    await ensureFunds();
+    info('');
+    $('#prep').hidden = true;
+    $('#live').hidden = false;
+    await $('#preview').play().catch(() => {});
+    $('#btnStart').disabled = true;
+    await newCode();
+    codeTimer = setInterval(watchCode, 2000);
+    if (mode === 'unboxing') await findShipment();
+    $('#btnStart').disabled = false;
+    hint('Kaydı başlat, ardından ekrandaki kodu sesli oku.');
+  } catch (e) {
+    if ($('#prep').hidden) hint(explain(e), 'bad');
+    else { info(explain(e)); $('#btnPrepare').disabled = false; }
+  }
+};
+
+function info(text) { $('#sessionInfo').textContent = text; }
+
+async function ensureFunds() {
+  await session.init();
+  const start = mode === 'unboxing' ? GAS.startUnboxing : GAS.start;
+  const need = (start + GAS.finish + GAS_LIMITS.seal * BigInt(MIN_SECONDS)) * session.maxFeePerGas;
+  if ((await session.balance()) >= need) return;
+
+  if (GAS_SERVICE_URL) {
+    info('İşlem ücreti hazırlanıyor…');
+    await fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: session.address }),
+    }).catch(() => {});
+    if ((await session.balance()) >= need) return;
+  }
+  $('#fundAddress').textContent = session.address;
+  $('#fundNeed').textContent = (Number(need) / 1e18).toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  $('#fund').hidden = false;
+  info('MON bekleniyor…');
+  while ((await session.balance().catch(() => 0n)) < need) await sleep(2000);
+  $('#fund').hidden = true;
+}
+
+$('#btnCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(session.address); toast('Adres kopyalandı', 'ok'); }
+  catch { toast('Adrese basılı tutup kopyala', 'error'); }
+};
+
+// ---------------------------------------------------------------- başlangıç kodu
+
+async function newCode() {
+  const b = await getLatestBlock();
+  codeBlock = b.number;
+  $('#code').textContent = codeFromHash(b.hash);
+  showCodeAge(b.number);
+}
+
+function showCodeAge(latest) {
+  const left = RECORDING.codeMaxAgeBlocks - Number(latest - codeBlock);
+  $('#countdown').textContent = `kod ${Math.max(0, Math.round((left * RECORDING.approxBlockMs) / 1000))} sn`;
+  $('#countdown').classList.toggle('low', left < REFRESH_AT_BLOCKS + 40);
+  return left;
+}
+
+async function watchCode() {
+  try {
+    const { number } = await getLatestBlock();
+    if (codeTimer && showCodeAge(number) < REFRESH_AT_BLOCKS) await newCode();
+  } catch { /* bir sonraki turda yeniden denenir */ }
+}
+
+// ---------------------------------------------------------------- açılış: koli etiketi
+
+async function findShipment() {
+  let id = parseShipmentId(param('shipment'));
+  for (;;) {
+    if (!id) {
+      hint('Koli bandındaki Sealcast QR\'ını kameraya göster. Bant sağlam görünmeli.');
+      id = await scanShipmentId($('#preview'), new AbortController().signal);
+    }
+    try {
+      const problem = await shipmentProblem(id);
+      if (!problem) { shipmentId = id; toast('Koli etiketi okundu', 'ok'); return; }
+      hint(problem, 'bad');
+    } catch (e) { hint(explain(e), 'bad'); }
+    id = null;
+    await sleep(3000);
+  }
+}
+
+async function shipmentProblem(id) {
+  const [s, packing] = await getShipment(id);
+  if (s.packingId === 0n) return 'Bu etiket Sealcast\'te kayıtlı değil.';
+  if (!packing.finished) return 'Satıcının paketleme kaydı henüz bitmemiş.';
+  if (s.unboxingId !== 0n) return 'Bu kargo için açılış kaydı zaten yapılmış.';
+  if (s.seller.toLowerCase() === session.address.toLowerCase()) return 'Bu kargoyu bu telefon paketledi. Açılışı alıcının telefonuyla yap.';
+  return null;
+}
+
+// ---------------------------------------------------------------- 2. kayıt
+
+$('#btnStart').onclick = async () => {
+  $('#btnStart').disabled = true;
+  hint('Kayıt Monad\'da açılıyor…');
+  clearInterval(codeTimer);
+  codeTimer = null;
+  try {
+    recordingId = await openRecording();
+  } catch (e) {
+    hint(`Kayıt açılamadı: ${explain(e)}`, 'bad');
+    await newCode().catch(() => {});
+    codeTimer = setInterval(watchCode, 2000);
+    $('#btnStart').disabled = false;
+    return;
+  }
+
+  const chain = new HashChain();
+  sealer = new Sealer(session, recordingId, showSeals);
+  recorder = new Recorder(stream, async (bytes) => sealer.push(await chain.push(bytes)), onCameraLost);
+  recorder.start();
+  recording = unsaved = true;
+
+  const t0 = Date.now();
+  const tick = () => {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $('#countdown').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  tick();
+  clock = setInterval(tick, 500);
+  $('#countdown').className = 'pill rec';
+  $('#btnStart').hidden = true;
+  $('#btnStop').hidden = false;
+  hint(`Kodu sesli oku: ${$('#code').textContent}`);
+};
+
+async function openRecording() {
+  const { receipt } = mode === 'unboxing'
+    ? await session.call('startUnboxing', [codeBlock, shipmentId], GAS.startUnboxing)
+    : await session.call('start', [codeBlock, mode === 'packing'], GAS.start);
+  // İşlemin tek olayı Started(id indexed, owner indexed, ..., shipmentId indexed)
+  return BigInt(receipt.logs[0].topics[1]);
+}
+
+function showSeals({ sealed, queued, ms, error }) {
+  $('#sealCount').textContent = `🔒 ${sealed}`;
+  $('#queue').hidden = queued < 2;
+  $('#queue').textContent = `${queued} bekliyor`;
+  if (ms) { $('#latency').hidden = false; $('#latency').textContent = `onay ${(ms / 1000).toFixed(1).replace('.', ',')} sn`; }
+
+  const strip = $('#sealStrip');
+  while (strip.children.length < sealed + queued) strip.append(Object.assign(document.createElement('i'), { className: 'pending' }));
+  for (const el of [...strip.querySelectorAll('.pending')].slice(0, sealed - strip.querySelectorAll('i:not(.pending)').length)) el.className = '';
+  strip.scrollTop = strip.scrollHeight;
+
+  if (error) hint(`${explain(error)} Çekmeye devam et, mühürler sırada bekliyor.`, 'warn');
+  else if (ms && $('#hint').classList.contains('warn')) hint('Bağlantı geri geldi, bekleyen mühürler yazıldı.');
+}
+
+function onCameraLost() {
+  toast('Kamera kapandı, kayıt bitiriliyor', 'error');
+  stopRecording();
+}
+
+// ---------------------------------------------------------------- 3. bitiş
+
+$('#btnStop').onclick = () => stopRecording();
+
+async function stopRecording() {
+  if (!recording) return;
+  recording = false;
+  $('#btnStop').disabled = true;
+  clearInterval(clock);
+  hint('Son mühürler yazılıyor…');
+  const blob = await recorder.stop();
+  video = { blob, name: videoName(recordingId, recorder.extension) };
+  // Önce videoyu güvene al: ağ kopuk olsa bile çekim kaybolmasın
+  try { await saveVideo(recordingId, blob, recorder.extension); unsaved = false; }
+  catch { toast('Video tarayıcıya kaydedilemedi, indirmeyi unutma', 'error', 6000); }
+  await sealRemaining();
+}
+
+async function sealRemaining() {
+  $('#btnRetry').hidden = true;
+  try {
+    if (recorder.error) throw recorder.error;
+    if (!recorder.chunks.length) throw new Error('Kameradan görüntü gelmedi.');
+    await sealer.drain();
+    await closeRecording();
+    finished(null);
+  } catch (e) {
+    finished(e);
+  }
+}
+
+/** finish işleminin cevabı kaybolmuş olabilir: tekrar denemeden önce zincire bak. */
+async function closeRecording(tries = 5) {
+  for (let i = 1; ; i++) {
+    try {
+      return await session.call('finish', [recordingId], GAS.finish);
+    } catch (e) {
+      const r = await getRecording(recordingId).catch(() => null);
+      if (r?.finished) return;
+      if (i >= tries) throw e;
+      await sleep(1000);
+    }
+  }
+}
+
+function finished(error) {
+  $('#live').hidden = true;
+  $('#done').hidden = false;
+  $('#btnCertificate').href = `certificate.html?id=${recordingId}`;
+  $('#btnCertificate').hidden = !!error;
+  const lost = !recorder.chunks.length || recorder.error;
+  $('#btnRetry').hidden = !error || !!lost;
+  $('#btnDownload').hidden = !recorder.chunks.length;
+  if (error) {
+    $('#doneTitle').textContent = lost ? 'Kayıt tamamlanamadı' : 'Mühürleme yarım kaldı';
+    $('#doneText').textContent = lost
+      ? explain(error)
+      : `${explain(error)} ${sealer.nextIndex} mühür yazıldı, ${sealer.pending} mühür bekliyor. Bu sayfayı kapatma, bağlantı gelince tamamla.`;
+  } else {
+    $('#doneTitle').textContent = `🔒 ${sealer.nextIndex} mühür Monad'a yazıldı`;
+    $('#doneText').textContent = `Kayıt no ${recordingId}. Videoyu indir ve bu dosyanın kendisini paylaş: WhatsApp'ta video olarak gönderirsen sıkıştırılır ve doğrulanamaz, belge olarak gönder.`;
+  }
+}
+
+$('#btnRetry').onclick = () => { $('#doneText').textContent = 'Son mühürler yazılıyor…'; sealRemaining(); };
+$('#btnDownload').onclick = () => download(video.blob, video.name);
+
+addEventListener('beforeunload', (e) => {
+  if (recording || unsaved || sealer?.pending) e.preventDefault();
+});
 </script>
 </body>
 </html>
