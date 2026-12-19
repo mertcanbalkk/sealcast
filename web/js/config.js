@@ -4,7 +4,7 @@ export const CHAIN = {
   id: 10143, // Monad testnet. Docs'tan doğrulayın.
   name: 'Monad Testnet',
   rpcHttp: 'https://testnet-rpc.monad.xyz',
-  explorer: 'https://testnet.monadexplorer.com',
+  explorer: 'https://testnet.monadscan.com',
   nativeSymbol: 'MON',
 };
 
