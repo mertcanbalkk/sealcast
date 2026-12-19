@@ -61,6 +61,9 @@ Sertifika sayfasındaki "Şifreli link oluştur" düğmesi videoyu telefonda AES
 
 Vercel ortam değişkenleri: `PINATA_JWT` (zorunlu), `PINATA_GATEWAY` (önerilir, ör. `ornek.mypinata.cloud`). `PINATA_JWT` yoksa düğme görünmez.
 
+### 4.4 Çekim rehberi ve barkod
+Paketleme ve açılış kayıtlarında ekran 5 adımı sırayla gösterir (ürün her açıdan, ürün barkodu, kutulama, bantlama, kargo barkodu; alıcıda kapalı kutudan ürünün son hâline kadar). Barkod adımlarında barkod cihazda okunur. Satıcının okuttuğu kargo barkodu koli etiketine eklenir, alıcının okuttuğuyla karşılaştırılır. Adımları kullanıcı işaretler, uygulama görüntüyü yorumlamaz. Okunan barkod zincire ayrıca yazılmaz; barkodun göründüğü video mühürlüdür.
+
 ## 5. Doğrulama algoritması
 
 Doğrulama sayfası tamamen istemci tarafında çalışır. Sunucuya güvenmek gerekmez.
@@ -191,7 +194,7 @@ sealcast/
 │   ├── icon.svg               uygulama ikonu (mühür mumu)
 │   ├── manifest.webmanifest   ana ekrana ekleme (PWA)
 │   ├── css/app.css            tek stil dosyası
-│   └── js/                    ortak modüller (`account`, `chain`, `session`, `sealer`, `recorder`, `hashchain`, `evidence`, `ipfs`, `wmscan`, `watermark`, `qrscan`, `videostore`, `code`, `config`, `abi`, `ui`)
+│   └── js/                    ortak modüller (`account`, `chain`, `session`, `sealer`, `recorder`, `hashchain`, `evidence`, `guide`, `ipfs`, `wmscan`, `watermark`, `qrscan`, `videostore`, `code`, `config`, `abi`, `ui`)
 ├── server/                    bağımsız Node gaz servisi (alternatif)
 └── scripts/export-abi.sh      kontrat değişince web/js/abi.js'i yeniler
 ```

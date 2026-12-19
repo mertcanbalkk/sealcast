@@ -174,6 +174,16 @@ try {
   if (m?.orderNo) detailItems.push(['Sipariş / Takip', m.orderNo]);
   if (m?.carrier) detailItems.push(['Kargo firması', m.carrier]);
   if (m?.note) detailItems.push(['Ürün / Not', m.note]);
+  if (m?.productCode) detailItems.push(['Ürün barkodu', m.productCode]);
+  if (m?.cargoCode) {
+    const cmp = m.expectedCargoCode ? (m.expectedCargoCode === m.cargoCode ? ' · satıcınınkiyle aynı ✅' : ` · ⚠️ satıcınınki farklı: ${m.expectedCargoCode}`) : '';
+    detailItems.push(['Kargo barkodu', m.cargoCode + cmp]);
+  }
+  if (m?.stepCount) {
+    const at = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const list = (m.steps || []).map((s) => `${s.step} (${at(s.sec)})`).join(', ');
+    detailItems.push(['Çekim adımları', `${(m.steps || []).length}/${m.stepCount}${list ? ` · ${list}` : ''}`]);
+  }
   if (m?.resolution) detailItems.push(['Çözünürlük', m.resolution]);
   if (m?.avgConfirmMs) detailItems.push(['Ort. onay süresi', `${(m.avgConfirmMs / 1000).toFixed(2).replace('.', ',')} sn`]);
   if (m?.codec) detailItems.push(['Video biçimi', m.codec]);
@@ -248,7 +258,7 @@ try {
     $('#btnShipment').hidden = false;
   }
   if (r.role === ROLE.packing && r.finished) {
-    const url = page('record', { mode: 'unboxing', shipment: r.shipmentId });
+    const url = page('record', { mode: 'unboxing', shipment: r.shipmentId, ...(m?.cargoCode ? { barcode: m.cargoCode } : {}) });
     await QRCode.toCanvas($('#labelQr'), url, { margin: 2, scale: 8, errorCorrectionLevel: 'M' });
     $('#btnCopyShip').onclick = async () => {
       try { await navigator.clipboard.writeText(r.shipmentId); toast('Kargo numarası kopyalandı', 'ok'); }

@@ -14,6 +14,14 @@
   .pill.low { background: var(--bad); }
   .rec::before { content: '●'; color: #ff5a5f; margin-right: 6px; }
   .address { display: block; margin: 8px 0; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .12); user-select: all; }
+  .guide { margin: 12px 0 0; padding: 14px; border-radius: 14px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); }
+  .guide b { display: block; font-size: 1.08rem; line-height: 1.35; }
+  .guide-note { margin: 6px 0 0; font-weight: 600; color: #9be7b4; overflow-wrap: anywhere; }
+  .guide-note.warn { color: #ffd166; }
+  .guide-note:empty { display: none; }
+  .guide .btn { margin-top: 10px; }
+  .step-list { margin: 8px 0 14px; padding-left: 1.3em; }
+  .step-list li { margin: 4px 0; }
   .seal-strip { max-height: 78px; overflow-y: auto; }
   .manual-ship { margin: 8px 0 12px; }
   .manual-ship input { font-family: var(--mono); font-size: var(--t-0); }
@@ -36,6 +44,7 @@
     </nav>
     <h2 id="modeTitle" style="margin-top:0">Kayıt</h2>
     <p id="modeText"></p>
+    <ol class="step-list" id="stepList" hidden></ol>
     <details class="meta-box" style="margin:10px 0 12px">
       <summary style="cursor:pointer;font-weight:700;font-size:.9rem;color:#c7c3dc">+ Kargo / Sipariş bilgileri ekle (opsiyonel)</summary>
       <div style="display:grid;gap:8px;margin-top:10px">
@@ -65,6 +74,7 @@
       <div class="overlay top"><span class="code" id="code">—</span><span class="pill" id="countdown"></span></div>
       <div class="overlay bottom"><span class="pill" id="sealCount">🔒 0</span><span class="pill" id="latency" hidden></span><span class="pill" id="queue" hidden></span><button type="button" class="pill flip-btn" id="btnFlip" aria-label="Kamerayı çevir">🔄 Kamera</button></div>
     </div>
+    <div class="guide" id="guide" hidden></div>
     <div class="seal-strip" id="sealStrip" aria-label="Mühürler"></div>
     <p class="hint" id="hint" role="status"></p>
     <form id="manualShip" class="manual-ship" hidden>
@@ -98,6 +108,7 @@ import { Sealer } from './js/sealer.js';
 import { HashChain } from './js/hashchain.js';
 import { Recorder, openCamera } from './js/recorder.js';
 import { scanShipmentId, parseShipmentId } from './js/qrscan.js';
+import { Guide, stepsFor, labelBarcode } from './js/guide.js';
 import { saveVideo, videoName } from './js/videostore.js';
 import { codeFromHash } from './js/code.js';
 import { getLatestBlock, getRecording, getShipment, watchBlocks, txUrl, publicClient } from './js/chain.js';
@@ -120,7 +131,7 @@ const GAS = {
   startUnboxing: 180_000n, // 155.927
   finish: mode === 'packing' ? 78_000n : GAS_LIMITS.finish, // paketleme: 66.126
 };
-const TOP_UP_BELOW = 400_000_000_000_000_000n; // 0,4 MON: api/fund.js'teki MIN_BALANCE ile aynı
+const TOP_UP_BELOW = 800_000_000_000_000_000n; // 0,8 MON: api/fund.js'teki MIN_BALANCE ile aynı
 const MIN_SECONDS = 5; // az bakiye bile varsa beklemeden başlasın
 const REFRESH_AT_BLOCKS = 60; // kodun bu kadar blok ömrü kalınca yenisini al
 
@@ -128,8 +139,11 @@ const session = Session.load();
 let stream, codeBlock, shipmentId, recordingId, recorder, sealer, video, stopCodeWatch, clock, savedMeta;
 let recording = false, unsaved = false, facingMode = 'environment', lastTxHash = null;
 let liveMode = false, deferredSeals = [];
+let guide = null, sellerBarcode = labelBarcode(location.href), stopAsked = false;
 
 [$('#modeTitle').textContent, $('#modeText').textContent] = MODES[mode];
+$('#stepList').append(...stepsFor(mode).map((s) => Object.assign(document.createElement('li'), { textContent: s.text })));
+$('#stepList').hidden = !stepsFor(mode).length;
 document.querySelector(`#modeTabs a[data-mode="${mode}"]`)?.classList.add('active');
 
 // Hazırlık ekranında mevcut kayıt hakkı varsa gerçek gaz fiyatıyla hesaplayıp göster
@@ -317,10 +331,10 @@ function waitForShipmentId() {
     form.onsubmit = (e) => {
       e.preventDefault();
       const id = parseShipmentId(input.value);
-      if (id) { input.value = ''; finish(id); }
+      if (id) { sellerBarcode = labelBarcode(input.value.trim()); input.value = ''; finish(id); }
       else hint('Kargo numarası 0x ile başlar ve 66 karakterdir (veya etiket linkini yapıştır).', 'warn');
     };
-    scanShipmentId($('#preview'), ac.signal).then((id) => {
+    scanShipmentId($('#preview'), ac.signal, (text) => { sellerBarcode = labelBarcode(text); }).then((id) => {
       if (id && !ac.signal.aborted) finish(id);
     });
   });
@@ -410,6 +424,10 @@ $('#btnStart').onclick = async () => {
   }
   recorder.start();
   recording = unsaved = true;
+  try {
+    guide = new Guide($('#guide'), $('#preview'), mode, { expected: sellerBarcode });
+    guide.start();
+  } catch { guide = null; } // rehber açılmasa da kayıt sürer
   $('#btnFlip').hidden = true;
 
   const t0 = Date.now();
@@ -465,13 +483,23 @@ function onCameraLost() {
 
 // ---------------------------------------------------------------- 3. bitiş
 
-$('#btnStop').onclick = () => stopRecording();
+$('#btnStop').onclick = () => {
+  // Yanlışlıkla yarım bırakmayı önle: eksik adım varsa ikinci dokunuş iste
+  if (guide?.remaining && !stopAsked) {
+    stopAsked = true;
+    $('#btnStop').textContent = 'Yine de bitir';
+    hint(`${guide.remaining} adım gösterilmedi. Devam et ya da yine de bitirmek için tekrar bas.`, 'warn');
+    return;
+  }
+  stopRecording();
+};
 
 async function stopRecording() {
   if (!recording) return;
   recording = false;
   $('#btnStop').disabled = true;
   clearInterval(clock);
+  const guideInfo = guide?.stop() ?? {};
   hint(liveMode ? 'Son mühürler yazılıyor…' : 'Video işleniyor…');
   const prev = $('#preview');
   const resolution = prev.videoWidth ? `${prev.videoWidth}×${prev.videoHeight}` : null;
@@ -487,6 +515,7 @@ async function stopRecording() {
     codec: recorder.rec.mimeType || null,
     avgConfirmMs,
     camera: facingMode,
+    ...guideInfo,
   };
   video = { blob, name: videoName(recordingId || 'taslak', recorder.extension) };
   if (liveMode && recordingId) {

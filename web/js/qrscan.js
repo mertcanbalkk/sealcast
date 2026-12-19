@@ -26,13 +26,15 @@ export function createQrReader(maxSide = 800) {
  * Geçerli bir kargo QR'ı görülene kadar kareleri tarar.
  * @param {HTMLVideoElement} video
  * @param {AbortSignal} signal
+ * @param {(text:string)=>void} onText kargo ID'si bulunan QR'ın tam metni
  * @returns {Promise<string|null>} kargo ID'si, iptal edilirse null
  */
-export async function scanShipmentId(video, signal) {
+export async function scanShipmentId(video, signal, onText = () => {}) {
   const read = createQrReader();
   while (!signal.aborted) {
-    const id = parseShipmentId(read(video));
-    if (id) return id;
+    const text = read(video);
+    const id = parseShipmentId(text);
+    if (id) { onText(text); return id; }
     await new Promise((r) => setTimeout(r, 150));
   }
   return null;
