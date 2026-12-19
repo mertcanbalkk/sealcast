@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mühür - Kamera Testi</title>
+<title>Sealcast - Kamera Testi</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 16px; background: #0b0b10; color: #eee; }
   video { width: 100%; max-width: 480px; background: #000; border-radius: 8px; }
@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<h2>🔒 Mühür kamera testi</h2>
+<h2>🔒 Sealcast kamera testi</h2>
 <p>1) Başlat → 10 sn çek → Durdur. 2) Doğrula: yeşil olmalı. 3) Boz + Doğrula: kırmızı olmalı ve hangi parçadan bozulduğunu söylemeli.</p>
 <video id="preview" autoplay muted playsinline></video><br>
 <button id="start">Başlat</button>
@@ -73,7 +73,7 @@ $('start').onclick = async () => {
     await queue;
     finalBlob = new Blob(chunks, { type: recorder.mimeType });
     const ext = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
-    $('dl').href = URL.createObjectURL(finalBlob); $('dl').download = 'muhur-test.' + ext; $('dl').style.display = 'inline';
+    $('dl').href = URL.createObjectURL(finalBlob); $('dl').download = 'sealcast-test.' + ext; $('dl').style.display = 'inline';
     log(`Bitti: ${chunks.length} parça, toplam ${finalBlob.size} bayt`, 'ok');
     stream.getTracks().forEach(t => t.stop());
     $('verify').disabled = $('tamper').disabled = false;

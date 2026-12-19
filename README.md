@@ -1,4 +1,6 @@
-# 🔒 Mühür
+# 🔒 Sealcast
+
+**Every second, sealed on Monad.**
 
 Telefonla çektiğin videonun her saniyesini Monad'a mühürleyen web uygulaması. Videonun **ne zaman çekildiği** ve **sonradan değiştirilmediği** herkesin doğrulayabileceği şekilde kanıtlanır.
 
