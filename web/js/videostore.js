@@ -1,0 +1,39 @@
+// Sahibi: Enes
+// Çekilen video telefonda kalır: kayıt ekranı buraya bırakır, sertifika sayfası buradan okur.
+// sessionStorage Blob tutamadığı için IndexedDB kullanılır.
+
+const DB = 'sealcast';
+const STORE = 'videos';
+
+function open() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function run(mode, fn) {
+  const db = await open();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const req = fn(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Doğrulama sayfası kayıt ID'sini bu addan okur. */
+export const videoName = (id, ext) => `sealcast-${id}.${ext}`;
+
+/** @param {bigint|number|string} id kayıt ID'si */
+export const saveVideo = (id, blob, ext) =>
+  run('readwrite', (s) => s.put({ id: String(id), blob, name: videoName(id, ext), savedAt: Date.now() }));
+
+/** @returns {Promise<{id:string, blob:Blob, name:string, savedAt:number}|undefined>} */
+export const loadVideo = (id) => run('readonly', (s) => s.get(String(id)));
