@@ -5,6 +5,7 @@ Telefonla çektiğin videonun her saniyesini canlı olarak Monad'a mühürleyen 
 
 Monad Blitz Kayseri · 19 Aralık 2026
 
+**Canlı uygulama:** [sealcast-three.vercel.app](https://sealcast-three.vercel.app)  
 **Kontrat (Monad testnet):** [`0x6D3Fb8aCd8814fBDC3B674EC56FB3BAFF44dAcC4`](https://testnet.monadscan.com/address/0x6D3Fb8aCd8814fBDC3B674EC56FB3BAFF44dAcC4)
 
 ---
@@ -141,58 +142,59 @@ Monad'ın ~500M gaz/sn kapasitesiyle teorik üst sınır: saniyede ~11.000 tekil
 
 | Ekran | İçerik |
 |---|---|
-| **Kayıt** | Mod seçimi (tek / paketleme / açılış + QR okut), başlangıç kodu ve geri sayım, kamera, 🔒 sayacı, mühür onay süresi (ms), kuyruk durumu |
+| **Kayıt** | Mod seçimi (kargo aç / paketle / serbest + QR okut / manuel ID), kamera çevirme, başlangıç kodu ve geri sayım, 🔒 sayacı, mühür onay süresi (ms), kuyruk durumu |
 | **Filigran** | Tam ekran QR + blok numarası + blok rengi, ikinci cihazda açılır |
-| **Sertifika** | Tarih, mühür sayısı, toplam boyut, explorer linki, paylaşım linki, videoyu indir, kargo etiketi QR'ı (paketlemede) |
-| **Doğrulama** | Dosya yükle → 🟢 / 🔴 / 🟠, saniye saniye zaman çizelgesi (mühür + filigran durumu) |
-| **Kargo** | Paketleme ve açılış videoları yan yana, sonuç, satıcı sicili |
+| **Sertifika** | Tarih, mühür sayısı, toplam boyut, zincirdeki mühür listesi, JSON kanıt indirme, explorer linki, paylaşım linki, videoyu indir, kargo etiketi QR'ı (paketlemede) |
+| **Doğrulama** | Sürükle-bırak / cihazdan hızlı seçim → 🟢 / 🔴 / 🟠, tıklanabilir saniye çizelgesi (mühür + filigran), 1 bayt kurgu testi |
+| **Kargo** | QR okutma veya kargo ID ile paketleme ve açılış videoları yan yana, sağlam/hasarlı bildirimi, satıcı sicili |
+| **Hesabım** | Kullanıcı girişi / kayıt (PBKDF2 deterministik oturum veya MetaMask), kalan mühürleme hakkı, satıcı sicili, bu cihazdaki kayıtlar |
 
 ## 11. Teknoloji
 
 - **Kontrat:** Solidity 0.8.28, Foundry (`contracts/`)
-- **Web:** Statik HTML + JS, viem (Monad testnet), jsQR, `qrcode` (`web/`)
+- **Backend API:** Vercel Serverless Functions (`api/`), viem (gerçek Monad testnet verisi + edge cache, sıfır sahte veri)
+- **Web:** Mobil öncelikli PWA (HTML + ES Modules), viem, jsQR, `qrcode` (`web/`)
 - **Hash:** Tarayıcı WebCrypto SHA-256
-- **Ağ:** Monad testnet, `eth_sendRawTransactionSync`
+- **Ağ:** Monad testnet (`eth_sendRawTransactionSync` + WebSocket `newHeads`)
 
 ## 12. Repo yapısı
 
 ```
 sealcast/
-├── index.html                 → web/ sayfasına yönlendirir (GitHub Pages kökü)
+├── index.html                 → web/ sayfasına yönlendirir
+├── vercel.json                → Vercel `/` → `/web/index.html` yönlendirmesi
+├── package.json               → Vercel serverless API bağımlılıkları (`viem`)
+├── api/                       Vercel Serverless backend (gerçek zincir verisi)
+│   ├── _monad.js              paylaşılan Monad RPC istemcisi + ABI
+│   ├── stats.js               GET /api/stats — toplam kayıt, son kayıtlar, blok/gaz
+│   ├── recording.js           GET /api/recording?id=N&seals=1 — kayıt + Sealed logları
+│   ├── shipment.js            GET /api/shipment?s=0x... — kargo + satıcı sicili
+│   └── fund.js                GET/POST /api/fund — opsiyonel otomatik gaz sponsoru
 ├── contracts/                 Foundry projesi
 │   ├── src/Sealcast.sol       kontrat
 │   ├── test/Sealcast.t.sol    15 test
 │   └── script/Deploy.s.sol    Monad testnet deploy
-├── web/                       mobil öncelikli statik site, derleme adımı yok
-│   ├── index.html             giriş: Kargo aç / Paketle / Serbest kayıt / Doğrula
-│   ├── record.html            kayıt: kod, kamera, 🔒 sayacı, kuyruk          (Kişi 2)
-│   ├── watermark.html         ikinci ekran: blok QR'ı + renk                 (Kişi 2)
-│   ├── certificate.html       sertifika + koli etiketi QR'ı                  (Kişi 3)
-│   ├── verify.html            dosya → 🟢/🔴 + saniye saniye zaman çizelgesi   (Kişi 3)
-│   ├── shipment.html          paketleme + açılış yan yana, satıcı sicili     (Kişi 3)
+├── web/                       mobil öncelikli PWA, derleme adımı yok
+│   ├── index.html             giriş: canlı blok mührü + son Monad kayıtları
+│   ├── record.html            kayıt: mod seçici, kod, kamera, 🔒 sayacı, kuyruk
+│   ├── watermark.html         ikinci ekran: blok QR'ı + renk
+│   ├── certificate.html       sertifika, mühür listesi, JSON kanıt + koli etiketi QR'ı
+│   ├── verify.html            sürükle-bırak doğrulama + çizelge + 1 bayt kurgu testi
+│   ├── shipment.html          QR okutma, paketleme + açılış yan yana, satıcı sicili
+│   ├── account.html           giriş/kayıt, kayıt hakkı, satıcı sicili, yerel kayıtlar
+│   ├── icon.svg               uygulama ikonu (mühür mumu)
 │   ├── manifest.webmanifest   ana ekrana ekleme (PWA)
 │   ├── css/app.css            tek stil dosyası
-│   ├── js/
-│   │   ├── config.js          zincir, kontrat adresi, gaz limitleri  ← deploy sonrası adres buraya
-│   │   ├── abi.js             otomatik üretilir (scripts/export-abi.sh)
-│   │   ├── chain.js           okuma: blok, kayıt, Sealed logları, kargo, blok izleme
-│   │   ├── session.js         oturum anahtarı, yerel nonce, eth_sendRawTransactionSync
-│   │   ├── sealer.js          mühür kuyruğu, kopmada sealBatch, tekrar deneme
-│   │   ├── recorder.js        kamera + MediaRecorder, wake lock, format seçimi
-│   │   ├── hashchain.js       sha256 zinciri, dosya doğrulama
-│   │   ├── code.js            blok hash → "ERCİYES-4821"
-│   │   ├── watermark.js       QR formatı + saniye değerlendirme kuralları
-│   │   └── ui.js              küçük yardımcılar
-│   └── dev/kamera-test.html   telefon kamera testi
-├── server/                    opsiyonel gaz servisi (Node + viem)
-│   ├── index.js               POST /fund {address} → bir kez küçük MON, IP ve günlük limit
-│   └── .env.example
+│   └── js/                    ortak modüller (`account`, `chain`, `session`, `sealer`, `recorder`, `hashchain`, `evidence`, `wmscan`, `watermark`, `qrscan`, `videostore`, `code`, `config`, `abi`, `ui`)
+├── server/                    bağımsız Node gaz servisi (alternatif)
 └── scripts/export-abi.sh      kontrat değişince web/js/abi.js'i yeniler
 ```
 
-**Kurallar:** Sayfalar ortak modülleri kullanır, zincir çağrısı sadece `chain.js` ve `session.js` içinde yapılır. Kontrat değişirse `scripts/export-abi.sh` çalıştırılır. `.env` ve özel anahtarlar asla commit edilmez.
+**Kurallar:** Sayfalar ortak modülleri kullanır, zincir çağrısı sadece `chain.js`, `session.js` ve `api/` içinde yapılır. Kontrat değişirse `scripts/export-abi.sh` çalıştırılır. `.env` ve özel anahtarlar asla commit edilmez.
 
-**Yerelde çalıştırma:** `npx serve .` → `http://localhost:3000/web/`. Telefonda kamera için HTTPS gerekli: GitHub Pages ya da `ngrok`.
+**Vercel kurulumu:** Repoyu Vercel'e bağlayıp deploy edin. Otomatik ücretsiz kayıt hakkı (`/api/fund`) için Vercel **Settings → Environment Variables** kısmına `FUNDER_PRIVATE_KEY` ekleyin.
+
+**Yerelde çalıştırma:** `npx serve .` → `http://localhost:3000/web/`. Telefonda kamera için HTTPS gerekli.
 
 ## 13. Öncelikler (16:30 teslim)
 
