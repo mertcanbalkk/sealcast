@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-<header class="top"><a href="index.html">🔒 Sealcast</a><a href="verify.html" class="muted">Doğrula</a></header>
+<body class="dark">
+<header class="top"><a href="index.html" class="wordmark">Sealcast</a><a href="verify.html">Doğrula</a></header>
 <main>
   <!-- 1. Hazırlık: mod, (açılışta) koli QR'ı okut, bakiye kontrolü -->
   <section id="prep" class="card">
@@ -29,6 +29,7 @@
       <div class="overlay top"><span class="code" id="code">—</span><span class="pill" id="countdown"></span></div>
       <div class="overlay bottom"><span class="pill" id="sealCount">🔒 0</span><span class="pill" id="latency"></span><span class="pill" id="queue"></span></div>
     </div>
+    <div class="seal-strip" id="sealStrip" aria-label="Mühürler"><!-- her mühürde <i></i>, bekleyen için <i class="pending"></i> --></div>
     <button class="btn" id="btnStart">Kodu oku ve kaydı başlat</button>
     <button class="btn danger" id="btnStop" hidden>Kaydı bitir</button>
   </section>

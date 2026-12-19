@@ -9,12 +9,13 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header class="top"><a href="index.html">🔒 Sealcast</a><a href="verify.html" class="muted">Doğrula</a></header>
+<header class="top"><a href="index.html" class="wordmark">Sealcast</a><a href="verify.html">Doğrula</a></header>
 <main>
   <h1>Video doğrula</h1>
   <p class="muted">Dosya bu cihazdan çıkmaz. Kontrol tamamen tarayıcında, zincire karşı yapılır.</p>
   <input type="file" id="file" accept="video/*" class="btn secondary">
   <div id="result" class="result" hidden></div>
+  <!-- Sonuç damgası: <div class="stamp ok">ORİJİNAL<small>19 Aralık 14:32 · değişiklik yok</small></div>  ya da  <div class="stamp bad">DEĞİŞTİRİLMİŞ<small>8. saniyeden itibaren</small></div> -->
   <section class="card" id="summary" hidden><!-- kod, tarih, mühür sayısı, explorer --></section>
   <section class="card" id="timelineCard" hidden>
     <h2>Saniye saniye</h2>
