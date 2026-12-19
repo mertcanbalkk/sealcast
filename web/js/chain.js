@@ -11,11 +11,16 @@ export const monad = defineChain({
   blockExplorers: { default: { name: 'Explorer', url: CHAIN.explorer } },
 });
 
-// Açık RPC'ler hız sınırı uyguluyor ("Rate limit exceeded"): kısa timeout + hızlı yedek geçişi.
-const retry = { retryCount: 2, retryDelay: 250, timeout: 5_000 };
+// Önce Vercel /api/rpc proxy'si (etkinlik Wi-Fi hız sınırına takılmaz), erişilemezse doğrudan RPC'ler.
+const retry = { retryCount: 2, retryDelay: 250, timeout: 8_000 };
+const transports = [
+  ...(typeof location !== 'undefined' && /^https?:/.test(location.protocol) ? [http('/api/rpc', retry)] : []),
+  http(CHAIN.rpcHttp, retry),
+  http(CHAIN.rpcFallback, retry),
+];
 export const publicClient = createPublicClient({
   chain: monad,
-  transport: fallback([http(CHAIN.rpcHttp, retry), http(CHAIN.rpcFallback, retry)]),
+  transport: fallback(transports),
 });
 
 // Blok aboneliği (eth_subscribe newHeads): tek bağlantı, sorgu yok.
