@@ -69,6 +69,7 @@ import { verifyFile } from './js/hashchain.js';
 import { loadVideo, listVideos } from './js/videostore.js';
 import { readWatermarks, judgeWatermarks } from './js/wmscan.js';
 import { fmtTime, $, param } from './js/ui.js';
+import { parseShare, downloadShared } from './js/ipfs.js';
 import { mountAccountNav } from './js/account.js';
 mountAccountNav();
 
@@ -132,8 +133,17 @@ listVideos().then((list) => {
   }));
 }).catch(() => {});
 
+// Şifreli paylaşım linki: video IPFS'ten iner, bu cihazda çözülür ve mühürlerle karşılaştırılır
+const share = parseShare(location.hash);
+addEventListener('hashchange', () => location.reload());
+if ($('#recId').value && location.hash.includes('ipfs=')) {
+  const id = $('#recId').value;
+  status('Şifreli video IPFS\'ten indiriliyor…');
+  (share ? downloadShared(id, share) : Promise.reject(new Error('Paylaşım linki eksik. Linkin tamamını kopyala.')))
+    .then((f) => { if (!currentFile) { setPickedFile(f, `Paylaşılan video #${id}`); check(); } })
+    .catch((e) => { if (!currentFile) status(explainError(e), 'bad'); });
 // Sertifikadan ?id=N ile gelindiyse bu cihazda kayıtlı videoyu otomatik yükleyip doğrula
-if ($('#recId').value) {
+} else if ($('#recId').value) {
   loadVideo($('#recId').value).then((v) => {
     if (v && !currentFile) {
       setPickedFile(v.blob, v.name || `sealcast-${v.id}`);

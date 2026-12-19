@@ -56,6 +56,11 @@ Ek olarak:
 3. **Alıcı:** `finish`, ardından `reportOutcome(kargoId, hasarlı?)`.
 4. **Herkes:** Kargo sayfasında iki video yan yana, doğrulama sonuçları ve satıcı sicili.
 
+### 4.3 Şifreli IPFS paylaşımı (isteğe bağlı)
+Sertifika sayfasındaki "Şifreli link oluştur" düğmesi videoyu telefonda AES-256-GCM ile şifreler ve yalnızca şifreli hâlini IPFS'e yükler. Anahtar linkin `#` kısmındadır, sunucuya gitmez. Linki açan kişinin tarayıcısı videoyu indirir, çözer ve Monad'daki mühürlerle karşılaştırır. Linki alan herkes videoyu izleyebilir. CID zincire yazılmaz, yalnızca linkte durur.
+
+Vercel ortam değişkenleri: `PINATA_JWT` (zorunlu), `PINATA_GATEWAY` (önerilir, ör. `ornek.mypinata.cloud`). `PINATA_JWT` yoksa düğme görünmez.
+
 ## 5. Doğrulama algoritması
 
 Doğrulama sayfası tamamen istemci tarafında çalışır. Sunucuya güvenmek gerekmez.
@@ -169,6 +174,7 @@ sealcast/
 │   ├── stats.js               GET /api/stats — toplam kayıt, son kayıtlar, blok/gaz
 │   ├── recording.js           GET /api/recording?id=N&seals=1 — kayıt + Sealed logları
 │   ├── shipment.js            GET /api/shipment?s=0x... — kargo + satıcı sicili
+│   ├── ipfs.js                GET/POST /api/ipfs — şifreli paylaşım için kısa ömürlü Pinata yükleme adresi
 │   └── fund.js                GET/POST /api/fund — opsiyonel otomatik gaz sponsoru
 ├── contracts/                 Foundry projesi
 │   ├── src/Sealcast.sol       kontrat
@@ -185,7 +191,7 @@ sealcast/
 │   ├── icon.svg               uygulama ikonu (mühür mumu)
 │   ├── manifest.webmanifest   ana ekrana ekleme (PWA)
 │   ├── css/app.css            tek stil dosyası
-│   └── js/                    ortak modüller (`account`, `chain`, `session`, `sealer`, `recorder`, `hashchain`, `evidence`, `wmscan`, `watermark`, `qrscan`, `videostore`, `code`, `config`, `abi`, `ui`)
+│   └── js/                    ortak modüller (`account`, `chain`, `session`, `sealer`, `recorder`, `hashchain`, `evidence`, `ipfs`, `wmscan`, `watermark`, `qrscan`, `videostore`, `code`, `config`, `abi`, `ui`)
 ├── server/                    bağımsız Node gaz servisi (alternatif)
 └── scripts/export-abi.sh      kontrat değişince web/js/abi.js'i yeniler
 ```

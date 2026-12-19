@@ -18,7 +18,7 @@
   details summary { cursor: pointer; font-weight: 700; }
   @media print {
     body { background: #fff !important; }
-    header, video, .btn, #sealsCard { display: none !important; }
+    header, video, .btn, #sealsCard, #ipfsCard { display: none !important; }
     body.print-label main > *:not(#shipment), body.print-label #shipment > *:not(.label) { display: none !important; }
     .card { box-shadow: none; border: 1px solid #ccc; }
   }
@@ -51,6 +51,12 @@
   <video id="player" controls playsinline hidden></video>
   <a class="btn" id="btnShipment" hidden>Kargo sayfasını aç</a>
   <button class="btn" id="btnDownload" hidden>Videoyu indir</button>
+  <section class="card" id="ipfsCard" hidden>
+    <h2 style="margin-top:0">Videoyu linkle paylaş</h2>
+    <p>Video bu telefonda şifrelenir, yalnızca şifreli hâli herkese açık IPFS ağına yüklenir. Linki alan herkes videoyu izleyebilir. Yüklenen dosyanın tamamen silineceği garanti edilemez.</p>
+    <button class="btn secondary" id="btnIpfs" type="button">Şifreli link oluştur</button>
+    <p class="muted" id="ipfsNote" role="status"></p>
+  </section>
   <a class="btn secondary" id="btnVerify" hidden>Bu kaydı doğrula</a>
   <button class="btn secondary" id="btnPrintReport" type="button" hidden>Kanıt raporunu yazdır / PDF</button>
   <button class="btn secondary" id="btnProofJson" type="button" hidden>Kanıt belgesini indir (JSON)</button>
@@ -64,6 +70,7 @@ import { findRecording, recordingRows, rows, contractLink, blockLink, page, expl
 import { codeFromHash } from './js/code.js';
 import { SEALCAST_ADDRESS, CHAIN } from './js/config.js';
 import { loadVideo } from './js/videostore.js';
+import { ipfsConfig, uploadEncrypted } from './js/ipfs.js';
 import { $, param, toast, download, shortHex } from './js/ui.js';
 import { mountAccountNav } from './js/account.js';
 mountAccountNav();
@@ -119,6 +126,36 @@ $('#btnShare').onclick = async () => {
     else { await navigator.clipboard.writeText(data.url); toast('Link kopyalandı', 'ok'); }
   } catch (e) { if (e.name !== 'AbortError') toast('Link paylaşılamadı, adres çubuğundan kopyala', 'error'); }
 };
+
+/** IPFS yapılandırılmamışsa kart hiç görünmez, sayfanın geri kalanı etkilenmez. */
+async function setupIpfs(v) {
+  const { enabled } = await ipfsConfig().catch(() => ({}));
+  if (!enabled) return;
+  const store = `sealcast.ipfs.${id}`;
+  let hash = null;
+  try { hash = localStorage.getItem(store); } catch {}
+  const note = (t) => { $('#ipfsNote').textContent = t; };
+  const ready = () => { $('#btnIpfs').textContent = 'Şifreli linki paylaş'; note('Link hazır. Yalnızca videoyu görmesini istediğin kişiye gönder.'); };
+  if (hash) ready();
+  $('#ipfsCard').hidden = false;
+  $('#btnIpfs').onclick = async () => {
+    if (hash) {
+      const url = `${page('verify', { id })}#${hash}`;
+      try {
+        if (navigator.share) await navigator.share({ title: `Sealcast videosu ${id}`, url });
+        else { await navigator.clipboard.writeText(url); toast('Şifreli link kopyalandı', 'ok'); }
+      } catch (e) { if (e.name !== 'AbortError') note(`Kopyalanamadı, linki elle kopyala: ${url}`); }
+      return;
+    }
+    $('#btnIpfs').disabled = true;
+    try {
+      hash = await uploadEncrypted(id, v.blob, v.name.endsWith('.mp4') ? 'mp4' : 'webm', note);
+      try { localStorage.setItem(store, hash); } catch {}
+      ready();
+    } catch (e) { note(explainError(e)); }
+    $('#btnIpfs').disabled = false;
+  };
+}
 
 try {
   if (!/^\d+$/.test(id || '')) throw new Error('Linkte kayıt numarası yok.');
@@ -224,6 +261,7 @@ try {
     $('#player').src = URL.createObjectURL(v.blob);
     $('#player').hidden = $('#btnDownload').hidden = false;
     $('#btnDownload').onclick = () => download(v.blob, v.name);
+    if (r.finished) setupIpfs(v);
   }
 } catch (e) {
   status(explainError(e), 'bad');
