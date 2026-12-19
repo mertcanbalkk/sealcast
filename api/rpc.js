@@ -6,8 +6,17 @@ const UPSTREAMS = [
   'https://rpc-testnet.monadinfra.com',
 ];
 
+// Yalnızca hata alanına bakılır: başarılı cevaptaki hash'lerde de "429" geçebilir.
+// Onu hız sınırı sanmak, zincire yazılmış işlemi yeniden gönderip kullanıcıya hata döndürür.
 function isRateLimited(status, text) {
-  return status === 429 || /rate limit|too many requests|429/i.test(text);
+  if (status === 429) return true;
+  const limited = (s) => /rate limit|too many requests|\b429\b/i.test(s);
+  try {
+    const body = JSON.parse(text);
+    return (Array.isArray(body) ? body : [body]).some((r) => r?.error && limited(JSON.stringify(r.error)));
+  } catch {
+    return limited(text);
+  }
 }
 
 export default async function handler(req, res) {

@@ -150,7 +150,7 @@ function status(text, kind = '') {
 
 async function check() {
   const me = ++run;
-  const file = $('#file').files[0] || currentFile;
+  const file = currentFile; // seçme, sürükleme ve hızlı seçim hep bunu günceller
   const id = $('#recId').value.trim();
   for (const s of ['#verdict', '#summary', '#timelineCard', '#player', '#late', '#btnTamper']) $(s).hidden = true;
   $('#cellInfo').textContent = '';
