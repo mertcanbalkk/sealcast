@@ -4,6 +4,11 @@
       "source": "/",
       "destination": "/web/index.html",
       "permanent": false
+    },
+    {
+      "source": "/watermark.html",
+      "destination": "/web/watermark.html",
+      "permanent": false
     }
   ]
 }

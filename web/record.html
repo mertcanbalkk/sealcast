@@ -120,6 +120,7 @@ const GAS = {
   startUnboxing: 180_000n, // 155.927
   finish: mode === 'packing' ? 78_000n : GAS_LIMITS.finish, // paketleme: 66.126
 };
+const TOP_UP_BELOW = 400_000_000_000_000_000n; // 0,4 MON: api/fund.js'teki MIN_BALANCE ile aynı
 const MIN_SECONDS = 5; // az bakiye bile varsa beklemeden başlasın
 const REFRESH_AT_BLOCKS = 60; // kodun bu kadar blok ömrü kalınca yenisini al
 
@@ -202,7 +203,8 @@ async function checkFundsQuietly() {
     const start = mode === 'unboxing' ? GAS.startUnboxing : GAS.start;
     const minLive = (start + GAS.finish + GAS_LIMITS.seal * BigInt(MIN_SECONDS)) * session.maxFeePerGas;
     let bal = session._lastBalance ?? (await session.balance());
-    if (bal >= minLive) { liveMode = true; return; }
+    // Kayıt açılabilse bile bakiye azsa tamamla: uzun kayıt yarıda kalmasın
+    if (bal >= minLive && bal >= TOP_UP_BELOW) { liveMode = true; return; }
     if (GAS_SERVICE_URL) {
       const r = await fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`, {
         method: 'POST',
@@ -211,10 +213,11 @@ async function checkFundsQuietly() {
         signal: AbortSignal.timeout(8_000),
       }).catch(() => null);
       if (r?.ok) {
-        bal = await session.balance().catch(() => 0n);
-        if (bal >= minLive) { liveMode = true; return; }
+        bal = await session.balance().catch(() => bal);
       }
     }
+    // Sponsor cevap vermese de eldeki bakiye yetiyorsa canlı mühürle
+    if (bal >= minLive) { liveMode = true; return; }
   } catch {}
   liveMode = false;
 }
