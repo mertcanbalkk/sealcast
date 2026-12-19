@@ -170,9 +170,16 @@ $('#btnPrepare').onclick = async () => {
     document.querySelector('.bottom-nav')?.setAttribute('hidden', '');
     await $('#preview').play().catch(() => {});
     $('#btnStart').disabled = true;
+    if (mode === 'unboxing') {
+      // Adım 1: Önce sadece koli QR'ı okutulur; başlangıç kodu ve Kaydı başlat düğmesi QR okununca açılır
+      $('#btnStart').hidden = true;
+      $('#code').textContent = '1/2 · Koli QR';
+      $('#countdown').textContent = 'aranıyor';
+      await findShipment();
+      $('#btnStart').hidden = false;
+    }
     await newCode();
     startCodeWatch();
-    if (mode === 'unboxing') await findShipment();
     $('#btnStart').disabled = false;
     hint(liveMode
       ? 'Kaydı başlat, ardından ekrandaki kodu sesli oku.'

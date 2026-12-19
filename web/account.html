@@ -297,7 +297,8 @@ fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`)
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
     if (d && d.enabled === false) {
-      $('#btnFaucet').textContent = 'Ücretsiz hak servisi kapalı (Gelişmişten yükle)';
+      $('#btnFaucet').textContent = 'Otomatik test MON şu an kapalı';
+      $('#btnFaucet').disabled = true;
     }
   })
   .catch(() => {});

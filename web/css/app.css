@@ -247,12 +247,16 @@ input:focus {
   border-color: var(--wax);
   box-shadow: 0 0 0 4px var(--wax-soft);
 }
-body.dark input {
+body.dark input, body.dark select, body.dark textarea {
   background: rgba(255, 255, 255, .06);
   border-color: rgba(255, 255, 255, .18);
   color: #f2f3f7;
 }
-body.dark input:focus {
+body.dark select option {
+  background: #171a24;
+  color: #f2f3f7;
+}
+body.dark input:focus, body.dark select:focus, body.dark textarea:focus {
   background: rgba(255, 255, 255, .10);
   border-color: #ffffff;
   box-shadow: 0 0 0 3px rgba(255, 255, 255, .14);
