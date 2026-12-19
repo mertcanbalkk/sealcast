@@ -179,10 +179,12 @@ export function mountAccountNav() {
   const pill = document.createElement('a');
   pill.href = 'account.html';
   pill.className = 'acct-pill';
-  pill.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:.875rem;font-weight:700;text-decoration:none;background:rgba(91,63,217,.16);border:1.5px solid rgba(91,63,217,.45)';
+  pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border-radius:999px;font-size:.84rem;font-weight:700;text-decoration:none;background:var(--surface);border:1px solid var(--border-strong);box-shadow:0 1px 2px rgba(20,18,30,.05)';
   if (document.body.classList.contains('dark')) {
-    pill.style.background = 'rgba(143,123,255,.18)';
-    pill.style.color = '#efeaf8';
+    pill.style.background = 'rgba(255,255,255,.10)';
+    pill.style.borderColor = 'rgba(255,255,255,.18)';
+    pill.style.color = '#f2f3f7';
+    pill.style.boxShadow = 'none';
   }
   const label = profile ? profile.name : 'Giriş yap';
   const creditSpan = document.createElement('span');

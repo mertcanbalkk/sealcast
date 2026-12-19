@@ -3,27 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#15131f">
+<meta name="theme-color" content="#0e1017">
 <title>Kayıt · Sealcast</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
 <style>
-  [hidden] { display: none !important; }
   .hint { min-height: 3em; margin: 12px 0 4px; font-weight: 600; }
-  .hint.bad { color: #ff9a9d; }
-  .hint.warn { color: #ffc46b; }
+  .hint.bad { color: #ff8b8b; }
+  .hint.warn { color: #ffd166; }
   .pill.low { background: var(--bad); }
   .rec::before { content: '●'; color: #ff5a5f; margin-right: 6px; }
-  .address { display: block; margin: 8px 0; padding: 10px; border-radius: var(--r-label); background: rgba(255, 255, 255, .07); user-select: all; }
-  .card .btn.secondary { color: #efeaf8; border-color: var(--wax-hi); }
+  .address { display: block; margin: 8px 0; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .12); user-select: all; }
   .seal-strip { max-height: 78px; overflow-y: auto; }
   .manual-ship { margin: 8px 0 12px; }
-  .manual-ship input { width: 100%; min-height: 46px; padding: 10px 12px; border: 2px solid var(--wax-hi); border-radius: var(--r-label); background: rgba(255, 255, 255, .07); color: #efeaf8; font: 600 var(--t-0)/1.4 var(--mono); }
+  .manual-ship input { font-family: var(--mono); font-size: var(--t-0); }
   .manual-ship .btn.secondary { margin-top: 8px; }
-  .flip-btn { border: 0; cursor: pointer; color: #fff; font: 700 var(--t-0)/1 var(--font); }
-  .mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
-  .mode-tabs a { display: grid; place-items: center; min-height: 40px; padding: 6px 4px; border-radius: var(--r-label); text-decoration: none; font-size: var(--t-0); font-weight: 700; text-align: center; border: 1.5px solid #3c3659; color: #cfc7e6; }
-  .mode-tabs a.active { background: var(--wax); border-color: var(--wax-hi); color: #fff; }
+  .flip-btn { border: 1px solid rgba(255, 255, 255, .18); cursor: pointer; color: #fff; font: 700 var(--t-0)/1 var(--font); }
+  .mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: rgba(255, 255, 255, .06); border-radius: 12px; margin-bottom: 16px; }
+  .mode-tabs a { display: grid; place-items: center; min-height: 40px; padding: 6px 4px; border-radius: 9px; text-decoration: none; font-size: .88rem; font-weight: 700; text-align: center; color: #a8adbf; transition: all .15s; }
+  .mode-tabs a.active { background: #ffffff; color: #0e1017; }
 </style>
 </head>
 <body class="dark">
