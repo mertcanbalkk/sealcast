@@ -28,9 +28,15 @@ export function readWatermarks(video, onSecond = () => {}) {
       resolve(found);
     };
     const alive = () => { clearTimeout(timer); timer = setTimeout(done, STALL_MS); };
-    const next = () => (video.requestVideoFrameCallback
-      ? video.requestVideoFrameCallback((_, m) => frame(m.mediaTime))
-      : setTimeout(() => frame(video.currentTime), 60));
+    // Tarayıcı, video ekranda görünmüyorsa kare sinyalini hiç göndermeyebilir: o zaman zamanlayıcıyla devam et
+    const next = () => {
+      let handle;
+      const tick = setTimeout(() => {
+        if (handle !== undefined) video.cancelVideoFrameCallback(handle);
+        frame(video.currentTime);
+      }, 100);
+      handle = video.requestVideoFrameCallback?.((_, m) => { clearTimeout(tick); frame(m.mediaTime); });
+    };
     const frame = (time) => {
       // Tarama bitip video başa sarılınca bekleyen kare sonucu ezmesin
       if (!active || video.ended) return;
