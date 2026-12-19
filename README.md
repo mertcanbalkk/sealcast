@@ -8,7 +8,7 @@ Telefonla çekilen videoyu saniye saniye Monad'a mühürleyen web uygulaması. V
 
 Kargodan kırık ürün çıktığında alıcının çektiği video çoğu zaman işe yaramaz. Satıcı videonun sonradan çekildiğini ya da kurgulandığını söyler, aksini göstermek zordur.
 
-Sealcast'te satıcı paketlerken, alıcı da kutuyu açarken kayıt yapar. İki kayıt aynı kargo numarasına bağlanır ve mühürler zincirde durduğu için taraflardan biri ya da biz sonradan değiştiremeyiz.
+Sealcast'te satıcı paketlerken, alıcı da kutuyu açarken kayıt yapar. İki kayıt aynı kargo numarasına bağlanır ve mühürler zincirde durur. Onları sonradan ne taraflar ne de biz değiştirebiliriz.
 
 ## Nasıl çalışır
 
