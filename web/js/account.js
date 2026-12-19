@@ -158,6 +158,9 @@ export function fmtDuration(sec) {
  * Her sayfanın üst çubuğuna kullanıcı hesabı + kalan kayıt hakkı rozetini ekler.
  */
 export function mountAccountNav() {
+  if (!document.querySelector('link[rel="icon"]')) {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', type: 'image/svg+xml', href: 'icon.svg' }));
+  }
   const header = document.querySelector('header.top');
   if (!header || header.querySelector('.acct-pill')) return;
 

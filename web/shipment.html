@@ -103,8 +103,34 @@ if (shipmentId) {
   show().catch((e) => outcome(explainError(e), 'bad'));
 } else $('#find').hidden = false;
 
+async function loadShipmentFast(id) {
+  try {
+    const res = await fetch(`/api/shipment?s=${encodeURIComponent(id)}`);
+    if (res.status === 404) return [{ packingId: 0n }, null, null, null];
+    if (res.ok) {
+      const d = await res.json();
+      const hydrate = (r) => ({
+        ...r,
+        codeBlock: BigInt(r.codeBlock),
+        startBlock: BigInt(r.startBlock),
+        lastSealBlock: BigInt(r.lastSealBlock),
+        startedAt: BigInt(r.startedAt),
+        finishedAt: BigInt(r.finishedAt),
+        totalBytes: BigInt(r.totalBytes),
+      });
+      return [
+        { ...d.shipment, packingId: BigInt(d.shipment.packingId), unboxingId: BigInt(d.shipment.unboxingId), reportedAt: BigInt(d.shipment.reportedAt) },
+        hydrate(d.packing),
+        hydrate(d.unboxing),
+        d.seller,
+      ];
+    }
+  } catch {}
+  return getShipment(id);
+}
+
 async function show() {
-  const [s, packing, unboxing, seller] = await getShipment(shipmentId);
+  const [s, packing, unboxing, seller] = await loadShipmentFast(shipmentId);
   if (s.packingId === 0n) {
     $('#find').hidden = false;
     outcome('Bu kargo Sealcast\'te kayıtlı değil.', 'bad');

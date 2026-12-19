@@ -84,7 +84,7 @@ import { Recorder, openCamera } from './js/recorder.js';
 import { scanShipmentId, parseShipmentId } from './js/qrscan.js';
 import { saveVideo, videoName } from './js/videostore.js';
 import { codeFromHash } from './js/code.js';
-import { getLatestBlock, getRecording, getShipment, watchBlocks, txUrl } from './js/chain.js';
+import { getLatestBlock, getRecording, getShipment, watchBlocks, txUrl, publicClient } from './js/chain.js';
 import { GAS_LIMITS, GAS_SERVICE_URL, RECORDING, SEALCAST_ADDRESS } from './js/config.js';
 import { $, param, toast, download } from './js/ui.js';
 import { mountAccountNav, estimateSeconds, fmtDuration } from './js/account.js';
@@ -104,7 +104,7 @@ const GAS = {
   startUnboxing: 180_000n, // 155.927
   finish: mode === 'packing' ? 78_000n : GAS_LIMITS.finish, // paketleme: 66.126
 };
-const MIN_SECONDS = 30; // bakiye en az bu kadar kayda yetmeli
+const MIN_SECONDS = 15; // bakiye en az bu kadar kayda yetmeli
 const REFRESH_AT_BLOCKS = 60; // kodun bu kadar blok ömrü kalınca yenisini al
 
 const session = Session.load();
@@ -114,9 +114,9 @@ let recording = false, unsaved = false, facingMode = 'environment', lastTxHash =
 [$('#modeTitle').textContent, $('#modeText').textContent] = MODES[mode];
 document.querySelector(`#modeTabs a[data-mode="${mode}"]`)?.classList.add('active');
 
-// Hazırlık ekranında mevcut kayıt hakkı varsa sade şekilde göster
-session.balance().then((bal) => {
-  const secs = estimateSeconds(bal);
+// Hazırlık ekranında mevcut kayıt hakkı varsa gerçek gaz fiyatıyla hesaplayıp göster
+Promise.all([session.balance(), publicClient.getGasPrice().catch(() => 100_000_000_000n)]).then(([bal, gp]) => {
+  const secs = estimateSeconds(bal, gp);
   if (secs > 0 && !$('#prep').hidden && !$('#sessionInfo').textContent) {
     info(`Kayıt hakkın hazır · yaklaşık ${fmtDuration(secs)} çekim yapılabilir`);
   }

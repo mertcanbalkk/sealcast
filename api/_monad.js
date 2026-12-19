@@ -30,6 +30,7 @@ export const publicClient = createPublicClient({ chain: monad, transport: getTra
 export const ABI = parseAbi([
   'function nextId() view returns (uint256)',
   'function getRecording(uint256 id) view returns ((address owner, uint8 role, bool finished, uint32 sealCount, uint64 codeBlock, uint64 startBlock, uint64 lastSealBlock, uint64 startedAt, uint64 finishedAt, uint64 totalBytes, bytes32 codeHash, bytes32 head, bytes32 shipmentId))',
+  'function getShipment(bytes32 shipmentId) view returns ((address seller, uint256 packingId, uint256 unboxingId, uint8 outcome, uint64 reportedAt) s, (address owner, uint8 role, bool finished, uint32 sealCount, uint64 codeBlock, uint64 startBlock, uint64 lastSealBlock, uint64 startedAt, uint64 finishedAt, uint64 totalBytes, bytes32 codeHash, bytes32 head, bytes32 shipmentId) packing, (address owner, uint8 role, bool finished, uint32 sealCount, uint64 codeBlock, uint64 startBlock, uint64 lastSealBlock, uint64 startedAt, uint64 finishedAt, uint64 totalBytes, bytes32 codeHash, bytes32 head, bytes32 shipmentId) unboxing, (uint32 shipped, uint32 intact, uint32 damaged) seller)',
 ]);
 
 export const SEALED_EVENT = parseAbiItem(

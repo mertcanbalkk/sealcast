@@ -21,7 +21,15 @@ export async function findRecording(id) {
 /** Dosyayı kaydın zincirdeki mühürleriyle karşılaştırır. Hesap bu cihazda yapılır. */
 export async function checkFile(id, recording, file) {
   if (!recording.sealCount) throw new Error('Bu kayıtta hiç mühür yok.');
-  const seals = await getSeals(id, recording.startBlock, recording.lastSealBlock, LOG_STEP);
+  let seals = null;
+  try {
+    const res = await fetch(`/api/recording?id=${encodeURIComponent(id)}&seals=1`);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.seals)) seals = data.seals.map((s) => ({ ...s, blockNumber: BigInt(s.blockNumber) }));
+    }
+  } catch {}
+  if (!seals) seals = await getSeals(id, recording.startBlock, recording.lastSealBlock, LOG_STEP);
   // RPC eksik liste döndürdüyse dosyayı haksız yere "değiştirilmiş" sayma
   if (seals.length !== Number(recording.sealCount) || seals.at(-1).hash !== recording.head) {
     throw new Error('Mühürlerin hepsi okunamadı, birazdan tekrar dene.');
