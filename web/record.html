@@ -54,12 +54,6 @@
         <input id="metaNote" placeholder="Ürün / kısa not (ör. Kırılabilir cam ürün)">
       </div>
     </details>
-    <div id="fund" hidden>
-      <p>Mühürlerin işlem ücreti için bu adrese <b id="fundNeed"></b> test MON gönder. Bakiye gelince kendiliğinden devam eder.</p>
-      <span class="hash address" id="fundAddress"></span>
-      <button class="btn" id="btnWalletFund" type="button" hidden>MetaMask ile gönder</button>
-      <button class="btn secondary" id="btnCopy" type="button">Adresi kopyala</button>
-    </div>
     <p class="muted" id="sessionInfo" role="status"></p>
     <button class="btn" id="btnPrepare">Kamerayı aç ve kodu al</button>
   </section>
@@ -85,6 +79,12 @@
   <section id="done" class="card" hidden>
     <h2 id="doneTitle" style="margin-top:0"></h2>
     <p id="doneText"></p>
+    <div id="fund" hidden>
+      <p>Bu videonun <b id="fundChunks"></b> mührünü Monad'a yazmak için bu adrese tam <b id="fundNeed"></b> test MON gönder. Bakiye gelince otomatik mühürlenir.</p>
+      <span class="hash address" id="fundAddress"></span>
+      <button class="btn" id="btnWalletFund" type="button" hidden>MetaMask ile gönder</button>
+      <button class="btn secondary" id="btnCopy" type="button">Adresi kopyala</button>
+    </div>
     <button class="btn" id="btnRetry" hidden>Mühürlemeyi tamamla</button>
     <a class="btn" id="btnCertificate" hidden>Sertifikayı aç</a>
     <button class="btn secondary" id="btnDownload">Videoyu indir</button>
@@ -124,8 +124,9 @@ const MIN_SECONDS = 5; // az bakiye bile varsa beklemeden başlasın
 const REFRESH_AT_BLOCKS = 60; // kodun bu kadar blok ömrü kalınca yenisini al
 
 const session = Session.load();
-let stream, codeBlock, shipmentId, recordingId, recorder, sealer, video, stopCodeWatch, clock;
+let stream, codeBlock, shipmentId, recordingId, recorder, sealer, video, stopCodeWatch, clock, savedMeta;
 let recording = false, unsaved = false, facingMode = 'environment', lastTxHash = null;
+let liveMode = false, deferredSeals = [];
 
 [$('#modeTitle').textContent, $('#modeText').textContent] = MODES[mode];
 document.querySelector(`#modeTabs a[data-mode="${mode}"]`)?.classList.add('active');
@@ -134,7 +135,7 @@ document.querySelector(`#modeTabs a[data-mode="${mode}"]`)?.classList.add('activ
 Promise.all([session.balance(), publicClient.getGasPrice().catch(() => 100_000_000_000n)]).then(([bal, gp]) => {
   const secs = estimateSeconds(bal, gp);
   if (secs > 0 && !$('#prep').hidden && !$('#sessionInfo').textContent) {
-    info(`Kayıt hakkın hazır · yaklaşık ${fmtDuration(secs)} çekim yapılabilir`);
+    info(`Kayıt hakkın hazır · yaklaşık ${fmtDuration(secs)} canlı mühürleme yapılabilir`);
   }
 }).catch(() => {});
 
@@ -146,7 +147,7 @@ function explain(e) {
   if (/NotAllowedError/.test(m)) return 'Kamera ve mikrofon izni gerekiyor. Tarayıcı ayarından izin verip tekrar dene.';
   if (/NotFoundError/.test(m)) return 'Bu cihazda kamera ya da mikrofon bulunamadı.';
   if (/NotReadableError/.test(m)) return 'Kamerayı başka bir uygulama kullanıyor. Kapatıp tekrar dene.';
-  if (/insufficient (balance|funds)/i.test(m)) return 'İşlem ücreti için MON bitti.';
+  if (/insufficient (balance|funds)/i.test(m)) return 'İşlem ücreti için MON yetmiyor.';
   if (/rate limit|429/i.test(m)) return 'Monad ağı şu an yoğun, birazdan tekrar denenecek.';
   if (/timeout|timed out|took too long|fetch|network|HTTP request failed/i.test(m)) return 'Monad\'a ulaşılamıyor. Bağlantını kontrol et.';
   if (/reddedildi/.test(m)) return 'Monad işlemi kabul etmedi.';
@@ -161,8 +162,8 @@ $('#btnPrepare').onclick = async () => {
     if (/^0x0+$/.test(SEALCAST_ADDRESS)) throw new Error('Kontrat adresi henüz girilmedi (config.js).');
     info('Kamera açılıyor…');
     stream ??= await openCamera($('#preview'), facingMode);
-    info('Kayıt hakkı kontrol ediliyor…');
-    await ensureFunds();
+    info('Hazırlanıyor…');
+    await checkFundsQuietly();
     info('');
     $('#prep').hidden = true;
     $('#live').hidden = false;
@@ -173,7 +174,9 @@ $('#btnPrepare').onclick = async () => {
     startCodeWatch();
     if (mode === 'unboxing') await findShipment();
     $('#btnStart').disabled = false;
-    hint('Kaydı başlat, ardından ekrandaki kodu sesli oku.');
+    hint(liveMode
+      ? 'Kaydı başlat, ardından ekrandaki kodu sesli oku.'
+      : 'Kaydı başlat ve kodu sesli oku. Video bitince tam süresine göre mühürlenecek.');
   } catch (e) {
     if ($('#prep').hidden) hint(explain(e), 'bad');
     else { info(explain(e)); $('#btnPrepare').disabled = false; }
@@ -182,23 +185,50 @@ $('#btnPrepare').onclick = async () => {
 
 function info(text) { $('#sessionInfo').textContent = text; }
 
-async function ensureFunds() {
-  await session.init();
+/**
+ * Baştan bakiye için bekletmez: bakiye varsa canlı mühürleme (liveMode=true),
+ * yoksa kamera hemen açılır ve video bitince tam süresine göre ücret hesaplanır.
+ */
+async function checkFundsQuietly() {
+  try {
+    await session.init();
+    const start = mode === 'unboxing' ? GAS.startUnboxing : GAS.start;
+    const minLive = (start + GAS.finish + GAS_LIMITS.seal * BigInt(MIN_SECONDS)) * session.maxFeePerGas;
+    let bal = session._lastBalance ?? (await session.balance());
+    if (bal >= minLive) { liveMode = true; return; }
+    if (GAS_SERVICE_URL) {
+      const r = await fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ address: session.address }),
+        signal: AbortSignal.timeout(8_000),
+      }).catch(() => null);
+      if (r?.ok) {
+        bal = await session.balance().catch(() => 0n);
+        if (bal >= minLive) { liveMode = true; return; }
+      }
+    }
+  } catch {}
+  liveMode = false;
+}
+
+/** Video bittikten sonra tam parça sayısına göre gereken kesin gaz maliyetini hesaplar. */
+function exactNeedForChunks(n) {
   const start = mode === 'unboxing' ? GAS.startUnboxing : GAS.start;
-  const need = (start + GAS.finish + GAS_LIMITS.seal * BigInt(MIN_SECONDS)) * session.maxFeePerGas;
-  const currentBal = session._lastBalance ?? (await session.balance());
+  const batches = BigInt(Math.max(1, Math.ceil(n / RECORDING.maxBatch)));
+  const sealGas = n === 1
+    ? GAS_LIMITS.seal + 65_000n
+    : 65_000n + GAS_LIMITS.sealBatchBase * batches + GAS_LIMITS.sealBatchPerChunk * BigInt(n);
+  return (start + sealGas + GAS.finish) * session.maxFeePerGas;
+}
+
+async function waitForExactFunds(n) {
+  if (!session.maxFeePerGas) await session.init();
+  const need = exactNeedForChunks(n);
+  const currentBal = await session.balance().catch(() => 0n);
   if (currentBal >= need) return;
 
-  if (GAS_SERVICE_URL) {
-    info('İşlem ücreti hazırlanıyor…');
-    const r = await fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ address: session.address }),
-      signal: AbortSignal.timeout(10_000),
-    }).catch(() => null);
-    if (r?.ok && (await session.balance()) >= need) return;
-  }
+  $('#fundChunks').textContent = String(n);
   $('#fundAddress').textContent = session.address;
   const needMon = Math.ceil((Number(need) / 1e18) * 100) / 100;
   const haveMon = (Number(currentBal) / 1e18).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
@@ -221,7 +251,8 @@ async function ensureFunds() {
     };
   }
   $('#fund').hidden = false;
-  info(`Bu oturumda ${haveMon} MON var — bakiye gelince otomatik devam eder…`);
+  $('#doneTitle').textContent = `📦 ${n} saniyelik videon hazır`;
+  $('#doneText').textContent = `Video cihazında güvende. Bu oturumda ${haveMon} MON var — bakiye gelince otomatik mühürlenip sertifika açılır.`;
   while ((await session.balance().catch(() => 0n)) < need) await sleep(2000);
   $('#fund').hidden = true;
 }
@@ -335,22 +366,38 @@ $('#btnFlip').onclick = async () => {
 
 $('#btnStart').onclick = async () => {
   $('#btnStart').disabled = true;
-  hint('Kayıt Monad\'da açılıyor…');
   stopCodeWatch?.();
   stopCodeWatch = null;
-  try {
-    recordingId = await openRecording();
-  } catch (e) {
-    hint(`Kayıt açılamadı: ${explain(e)}`, 'bad');
-    await newCode().catch(() => {});
-    startCodeWatch();
-    $('#btnStart').disabled = false;
-    return;
+  deferredSeals = [];
+
+  if (liveMode) {
+    hint('Kayıt Monad\'da açılıyor…');
+    try {
+      recordingId = await openRecording();
+    } catch (e) {
+      hint(`Kayıt açılamadı: ${explain(e)}`, 'bad');
+      await newCode().catch(() => {});
+      startCodeWatch();
+      $('#btnStart').disabled = false;
+      return;
+    }
   }
 
   const chain = new HashChain();
-  sealer = new Sealer(session, recordingId, showSeals);
-  recorder = new Recorder(stream, async (bytes) => sealer.push(await chain.push(bytes)), onCameraLost);
+  if (liveMode) {
+    sealer = new Sealer(session, recordingId, showSeals);
+    recorder = new Recorder(stream, async (bytes) => sealer.push(await chain.push(bytes)), onCameraLost);
+  } else {
+    sealer = null;
+    recorder = new Recorder(stream, async (bytes) => {
+      const s = await chain.push(bytes);
+      deferredSeals.push(s);
+      $('#sealCount').textContent = `📦 ${deferredSeals.length} sn`;
+      const strip = $('#sealStrip');
+      strip.append(Object.assign(document.createElement('i'), { className: 'pending' }));
+      strip.scrollTop = strip.scrollHeight;
+    }, onCameraLost);
+  }
   recorder.start();
   recording = unsaved = true;
   $('#btnFlip').hidden = true;
@@ -369,6 +416,11 @@ $('#btnStart').onclick = async () => {
 };
 
 async function openRecording() {
+  // Bakiye beklenirken kod bloğu 256 bloğu aştıysa taze blok al (CodeTooOld önlemi)
+  const latest = await getLatestBlock().catch(() => null);
+  if (latest && (!codeBlock || Number(latest.number - codeBlock) >= RECORDING.codeMaxAgeBlocks - 12)) {
+    codeBlock = latest.number;
+  }
   const { receipt } = mode === 'unboxing'
     ? await session.call('startUnboxing', [codeBlock, shipmentId], GAS.startUnboxing)
     : await session.call('start', [codeBlock, mode === 'packing'], GAS.start);
@@ -410,15 +462,14 @@ async function stopRecording() {
   recording = false;
   $('#btnStop').disabled = true;
   clearInterval(clock);
-  hint('Son mühürler yazılıyor…');
+  hint(liveMode ? 'Son mühürler yazılıyor…' : 'Video işleniyor…');
   const prev = $('#preview');
   const resolution = prev.videoWidth ? `${prev.videoWidth}×${prev.videoHeight}` : null;
   const blob = await recorder.stop();
-  video = { blob, name: videoName(recordingId, recorder.extension) };
   const avgConfirmMs = sealLatencies.length
     ? Math.round(sealLatencies.reduce((a, b) => a + b, 0) / sealLatencies.length)
     : null;
-  const meta = {
+  savedMeta = {
     orderNo: $('#metaOrder')?.value.trim() || null,
     carrier: $('#metaCarrier')?.value.trim() || null,
     note: $('#metaNote')?.value.trim() || null,
@@ -427,9 +478,12 @@ async function stopRecording() {
     avgConfirmMs,
     camera: facingMode,
   };
-  // Önce videoyu güvene al: ağ kopuk olsa bile çekim kaybolmasın
-  try { await saveVideo(recordingId, blob, recorder.extension, meta); unsaved = false; }
-  catch { toast('Video tarayıcıya kaydedilemedi, indirmeyi unutma', 'error', 6000); }
+  video = { blob, name: videoName(recordingId || 'taslak', recorder.extension) };
+  if (liveMode && recordingId) {
+    // Önce videoyu güvene al: ağ kopuk olsa bile çekim kaybolmasın
+    try { await saveVideo(recordingId, blob, recorder.extension, savedMeta); unsaved = false; }
+    catch { toast('Video tarayıcıya kaydedilemedi, indirmeyi unutma', 'error', 6000); }
+  }
   await sealRemaining();
 }
 
@@ -438,6 +492,27 @@ async function sealRemaining() {
   try {
     if (recorder.error) throw recorder.error;
     if (!recorder.chunks.length) throw new Error('Kameradan görüntü gelmedi.');
+
+    if (!liveMode) {
+      $('#live').hidden = true;
+      $('#done').hidden = false;
+      document.querySelector('.bottom-nav')?.removeAttribute('hidden');
+      $('#btnDownload').hidden = false;
+      $('#btnCertificate').hidden = true;
+      await waitForExactFunds(deferredSeals.length);
+      $('#doneTitle').textContent = 'Monad\'a mühürleniyor…';
+      $('#doneText').textContent = `${deferredSeals.length} mühür toplu olarak (sealBatch) Monad'a yazılıyor…`;
+      if (!recordingId) {
+        recordingId = await openRecording();
+        video.name = videoName(recordingId, recorder.extension);
+        try { await saveVideo(recordingId, video.blob, recorder.extension, savedMeta); unsaved = false; } catch {}
+      }
+      if (!sealer) {
+        sealer = new Sealer(session, recordingId, ({ txHash }) => { if (txHash) lastTxHash = txHash; });
+        for (const s of deferredSeals) sealer.push(s);
+      }
+    }
+
     await sealer.drain();
     await closeRecording();
     finished(null);
@@ -479,9 +554,9 @@ function finished(error) {
     $('#doneTitle').textContent = lost ? 'Kayıt tamamlanamadı' : 'Mühürleme yarım kaldı';
     $('#doneText').textContent = lost
       ? explain(error)
-      : `${explain(error)} ${sealer.nextIndex} mühür yazıldı, ${sealer.pending} mühür bekliyor. Bu sayfayı kapatma, bağlantı gelince tamamla.`;
+      : `${explain(error)} ${sealer?.nextIndex ?? 0} mühür yazıldı, ${sealer?.pending ?? deferredSeals.length} mühür bekliyor. Bu sayfayı kapatma, bağlantı gelince tamamla.`;
   } else {
-    $('#doneTitle').textContent = `🔒 ${sealer.nextIndex} mühür Monad'a yazıldı`;
+    $('#doneTitle').textContent = `🔒 ${sealer?.nextIndex ?? deferredSeals.length} mühür Monad'a yazıldı`;
     $('#doneText').textContent = `Kayıt no ${recordingId}. Videoyu indir ve bu dosyanın kendisini paylaş: WhatsApp'ta video olarak gönderirsen sıkıştırılır ve doğrulanamaz, belge olarak gönder.`;
   }
 }
