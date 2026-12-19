@@ -2,7 +2,7 @@
 // Kullanıcı adı + şifre ile başka cihazdan girilince aynı Monad adresi ve bakiye açılır (PBKDF2-SHA256).
 import { privateKeyToAccount, generatePrivateKey } from 'https://esm.sh/viem@2/accounts';
 import { publicClient } from './chain.js';
-import { SEALCAST_ADDRESS } from './config.js';
+import { SEALCAST_ADDRESS, GAS_LIMITS } from './config.js';
 import { SEALCAST_ABI } from './abi.js';
 
 const KEY_SESSION = 'sealcast.sessionKey';
@@ -141,9 +141,21 @@ export function fmtMon(wei, digits = 2) {
   })} MON`;
 }
 
+export function estimateSeconds(balanceWei, gasPriceWei = 50_000_000_000n) {
+  const perSec = GAS_LIMITS.seal * (gasPriceWei * 2n);
+  return perSec > 0n ? Number(balanceWei / perSec) : 0;
+}
+
+export function fmtDuration(sec) {
+  if (sec <= 0) return '0 sn';
+  if (sec < 60) return `${sec} sn`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return s ? `${m} dk ${s} sn` : `${m} dk`;
+}
+
 /**
- * Her sayfanın üst çubuğuna canlı bakiye + giriş/hesap rozetini ekler.
- * Mevcut HTML yapısını bozmaz, header.top içine sağ tarafa yerleşir.
+ * Her sayfanın üst çubuğuna kullanıcı hesabı + kalan kayıt hakkı rozetini ekler.
  */
 export function mountAccountNav() {
   const header = document.querySelector('header.top');
@@ -170,13 +182,15 @@ export function mountAccountNav() {
     pill.style.color = '#efeaf8';
   }
   const label = profile ? profile.name : 'Giriş yap';
-  const balSpan = document.createElement('span');
-  balSpan.className = 'mono';
-  balSpan.textContent = '… MON';
-  pill.append(document.createTextNode(`${label} · `), balSpan);
+  const creditSpan = document.createElement('span');
+  creditSpan.className = 'acct-credit';
+  pill.append(document.createTextNode(label), creditSpan);
   nav.append(pill);
 
-  getBalance(address)
-    .then((b) => { balSpan.textContent = fmtMon(b); })
-    .catch(() => { balSpan.textContent = '— MON'; });
+  Promise.all([getBalance(address), publicClient.getGasPrice().catch(() => 50_000_000_000n)])
+    .then(([b, gp]) => {
+      const secs = estimateSeconds(b, gp);
+      if (secs > 0) creditSpan.textContent = ` · ${fmtDuration(secs)}`;
+    })
+    .catch(() => {});
 }

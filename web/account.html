@@ -14,7 +14,7 @@
   .tab.active { background: var(--ink); color: var(--paper); }
   label { display: block; font-weight: 700; margin: 10px 0 4px; }
   input { width: 100%; min-height: 48px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: var(--r-label); background: transparent; color: inherit; font: 600 var(--t-1)/1.4 var(--font); }
-  .bal-big { font-size: var(--t-4); font-weight: 850; font-family: var(--mono); letter-spacing: -.02em; margin: 4px 0; }
+  .bal-big { font-size: var(--t-4); font-weight: 850; letter-spacing: -.02em; margin: 4px 0; }
   .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .row-actions .btn { flex: 1 1 160px; margin: 0; }
   .counts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 8px 0 0; }
@@ -23,6 +23,8 @@
   .rec-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid rgba(29, 26, 43, .14); }
   .rec-list li:last-child { border-bottom: 0; }
   .divider { text-align: center; margin: 14px 0; font-weight: 700; opacity: .65; font-size: var(--t-0); }
+  details { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(29, 26, 43, .14); }
+  details summary { cursor: pointer; font-weight: 700; font-size: var(--t-0); opacity: .8; }
 </style>
 </head>
 <body>
@@ -30,35 +32,18 @@
 <main>
   <h1>Hesabım</h1>
 
-  <!-- 1. Canlı Bakiye & Oturum Cüzdanı -->
-  <section class="card">
-    <p class="muted" style="margin:0">Canlı Monad Testnet Bakiyen</p>
-    <div class="bal-big" id="balance">Yükleniyor…</div>
-    <p class="muted" id="estSeconds" style="margin:0 0 10px"></p>
-    <p class="hash" id="address" style="margin:6px 0"></p>
-    <div class="row-actions">
-      <button class="btn" id="btnFaucet" type="button">Ücretsiz test MON al</button>
-      <button class="btn secondary" id="btnMetaMaskFund" type="button" hidden>MetaMask'tan 0,5 MON yükle</button>
-    </div>
-    <div class="row-actions">
-      <button class="btn secondary" id="btnCopyAddr" type="button">Adresi kopyala</button>
-      <button class="btn secondary" id="btnRefresh" type="button">Bakiyeyi yenile</button>
-      <a class="btn secondary" id="btnExplorer" target="_blank" rel="noopener">Monadscan'de gör</a>
-    </div>
-  </section>
-
-  <!-- 2a. Giriş Yap / Kayıt Ol (misafirken görünür) -->
+  <!-- 1a. Giriş Yap / Kayıt Ol (misafirken görünür) -->
   <section class="card" id="authCard" hidden>
     <div class="tabs">
       <button class="tab active" id="tabLogin" type="button">Giriş Yap</button>
       <button class="tab" id="tabRegister" type="button">Kayıt Ol</button>
     </div>
-    <p class="muted" id="authHint" style="margin:0 0 8px">Aynı kullanıcı adı ve şifreyle başka telefondan girince aynı bakiyen ve satıcı sicilin açılır.</p>
+    <p class="muted" style="margin:0 0 8px">Aynı kullanıcı adı ve şifreyle farklı bir telefondan girdiğinde kayıt hakkın ve satıcı sicilin otomatik gelir.</p>
     <p class="result bad" id="authErr" hidden></p>
 
     <form id="loginForm">
       <label for="loginUser">Kullanıcı adı</label>
-      <input id="loginUser" autocomplete="username" placeholder="ör. mertcan" required>
+      <input id="loginUser" autocomplete="username" placeholder="kullanici_adi" required>
       <label for="loginPass">Şifre</label>
       <input id="loginPass" type="password" autocomplete="current-password" placeholder="En az 6 karakter" required>
       <button class="btn" type="submit" style="margin-top:14px">Giriş yap</button>
@@ -66,28 +51,50 @@
 
     <form id="registerForm" hidden>
       <label for="regName">Ad Soyad</label>
-      <input id="regName" autocomplete="name" placeholder="ör. Mertcan Balık" required>
+      <input id="regName" autocomplete="name" placeholder="Adın Soyadın" required>
       <label for="regUser">Kullanıcı adı</label>
-      <input id="regUser" autocomplete="username" placeholder="ör. mertcan" required>
+      <input id="regUser" autocomplete="username" placeholder="kullanici_adi" required>
       <label for="regPass">Şifre</label>
       <input id="regPass" type="password" autocomplete="new-password" placeholder="En az 6 karakter" required>
       <button class="btn" type="submit" style="margin-top:14px">Hesap oluştur</button>
     </form>
 
-    <div class="divider">veya</div>
-    <button class="btn secondary" id="btnMetaMaskLogin" type="button">MetaMask ile giriş yap</button>
+    <div class="divider" id="mmDivider" hidden>veya</div>
+    <button class="btn secondary" id="btnMetaMaskLogin" type="button" hidden>Cüzdan (MetaMask) ile giriş yap</button>
   </section>
 
-  <!-- 2b. Profil + Satıcı Sicili (giriş yapılınca görünür) -->
+  <!-- 1b. Profil + Satıcı Sicili (giriş yapılınca görünür) -->
   <section class="card" id="profileCard" hidden>
     <h2 id="profileName" style="margin-top:0"></h2>
     <p class="muted" id="profileMeta" style="margin:0 0 12px"></p>
-    <h3 style="margin:12px 0 4px;font-size:var(--t-1)">Zincir üstü satıcı sicilin</h3>
+    <h3 style="margin:12px 0 4px;font-size:var(--t-1)">Satıcı sicilin</h3>
     <div class="counts" id="sellerCounts"></div>
     <div class="row-actions" style="margin-top:16px">
       <a class="btn" href="record.html?mode=unboxing">Kargo açmaya başla</a>
       <button class="btn danger" id="btnLogout" type="button">Çıkış yap</button>
     </div>
+  </section>
+
+  <!-- 2. Kayıt Hakkı (sade) + Gelişmiş (Monad bakiye) -->
+  <section class="card">
+    <p class="muted" style="margin:0">Kalan mühürleme hakkın</p>
+    <div class="bal-big" id="creditBig">Kontrol ediliyor…</div>
+    <p class="muted" id="creditSub" style="margin:0 0 12px">Her saniye Monad ağına mühürlenir; videon cihazından çıkmaz.</p>
+    <div class="row-actions">
+      <button class="btn" id="btnFaucet" type="button">Ücretsiz kayıt hakkı al</button>
+      <button class="btn secondary" id="btnRefresh" type="button">Yenile</button>
+    </div>
+
+    <details>
+      <summary>Gelişmiş: Monad ağ bakiyesi ve adres</summary>
+      <p style="margin:10px 0 4px"><b>Bakiye:</b> <span class="mono" id="balance">—</span></p>
+      <p class="hash" id="address" style="margin:6px 0"></p>
+      <div class="row-actions">
+        <button class="btn secondary" id="btnCopyAddr" type="button">Adresi kopyala</button>
+        <button class="btn secondary" id="btnMetaMaskFund" type="button" hidden>MetaMask'tan 0,5 MON yükle</button>
+        <a class="btn secondary" id="btnExplorer" target="_blank" rel="noopener">Monadscan'de gör</a>
+      </div>
+    </details>
   </section>
 
   <!-- 3. Bu cihazdaki kayıtlarım -->
@@ -101,10 +108,10 @@
 <script type="module">
 import {
   getProfile, getCurrentAddress, registerUser, loginUser, loginWithMetaMask, logoutUser,
-  getBalance, getSellerRecord, fmtMon, mountAccountNav,
+  getBalance, getSellerRecord, fmtMon, estimateSeconds, fmtDuration, mountAccountNav,
 } from './js/account.js';
 import { publicClient, addressUrl } from './js/chain.js';
-import { GAS_LIMITS, GAS_SERVICE_URL } from './js/config.js';
+import { GAS_SERVICE_URL } from './js/config.js';
 import { listVideos } from './js/videostore.js';
 import { $, toast } from './js/ui.js';
 
@@ -123,25 +130,33 @@ function switchTab(mode) {
 $('#tabLogin').onclick = () => switchTab('login');
 $('#tabRegister').onclick = () => switchTab('register');
 
+if (window.ethereum) {
+  $('#mmDivider').hidden = false;
+  $('#btnMetaMaskLogin').hidden = false;
+}
+
 async function renderWallet() {
   const addr = getCurrentAddress();
   $('#address').textContent = addr;
   $('#btnExplorer').href = addressUrl(addr);
   $('#btnMetaMaskFund').hidden = !window.ethereum;
-  $('#balance').textContent = 'Yükleniyor…';
-  $('#estSeconds').textContent = '';
+  $('#creditBig').textContent = 'Kontrol ediliyor…';
 
   try {
     const [bal, gp] = await Promise.all([getBalance(addr), publicClient.getGasPrice().catch(() => 50_000_000_000n)]);
+    const secs = estimateSeconds(bal, gp);
     $('#balance').textContent = fmtMon(bal, 4);
-    const perSec = GAS_LIMITS.seal * (gp * 2n);
-    const secs = perSec > 0n ? Number(bal / perSec) : 0;
-    $('#estSeconds').textContent = secs > 0
-      ? `Yaklaşık ${secs.toLocaleString('tr-TR')} saniye mühürleme bakiyesi`
-      : 'Kayıt için bakiye gerekli (en az ~0,45 test MON).';
-    const navBal = document.querySelector('.acct-pill .mono');
-    if (navBal) navBal.textContent = fmtMon(bal);
+    if (secs > 0) {
+      $('#creditBig').textContent = `~${fmtDuration(secs)}`;
+      $('#creditSub').textContent = 'Kayıt çekmeye hazırsın. Her saniye otomatik mühürlenir.';
+    } else {
+      $('#creditBig').textContent = 'Henüz yok';
+      $('#creditSub').textContent = 'Aşağıdaki düğmeyle ücretsiz test kayıt hakkı alabilirsin.';
+    }
+    const navCredit = document.querySelector('.acct-credit');
+    if (navCredit) navCredit.textContent = secs > 0 ? ` · ${fmtDuration(secs)}` : '';
   } catch {
+    $('#creditBig').textContent = 'Bağlantı yok';
     $('#balance').textContent = 'Okunamadı';
   }
 }
@@ -154,8 +169,8 @@ async function renderProfile() {
 
   $('#profileName').textContent = profile.name;
   $('#profileMeta').textContent = profile.method === 'metamask'
-    ? `MetaMask ile bağlı (${profile.wallet})`
-    : `@${profile.username} · Şifreli oturum`;
+    ? 'Cüzdan ile bağlı hesap'
+    : `@${profile.username}`;
 
   try {
     const rec = await getSellerRecord(profile.address);
@@ -170,7 +185,7 @@ async function renderProfile() {
       return span;
     }));
   } catch {
-    $('#sellerCounts').textContent = 'Sicil okunamadı.';
+    $('#sellerCounts').textContent = 'Sicil şu an okunamadı.';
   }
 }
 
@@ -231,10 +246,10 @@ $('#btnMetaMaskLogin').onclick = async () => {
   setAuthErr('');
   try {
     await loginWithMetaMask();
-    toast('MetaMask ile giriş yapıldı', 'ok');
+    toast('Giriş yapıldı', 'ok');
     location.reload();
   } catch (err) {
-    setAuthErr(err?.shortMessage || err?.message || 'MetaMask girişi iptal edildi.');
+    setAuthErr(err?.shortMessage || err?.message || 'Giriş iptal edildi.');
   }
 };
 
@@ -254,7 +269,7 @@ $('#btnRefresh').onclick = () => renderWallet();
 $('#btnFaucet').onclick = async () => {
   const btn = $('#btnFaucet');
   btn.disabled = true;
-  btn.textContent = 'Gönderiliyor…';
+  btn.textContent = 'Hazırlanıyor…';
   try {
     const res = await fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`, {
       method: 'POST',
@@ -262,14 +277,14 @@ $('#btnFaucet').onclick = async () => {
       body: JSON.stringify({ address: getCurrentAddress() }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Gaz servisi aktif değil.');
-    toast(data.already ? 'Bakiyen zaten yeterli' : 'Test MON hesabına yüklendi!', 'ok');
+    if (!res.ok) throw new Error(data.error || 'Otomatik yükleme şu an aktif değil.');
+    toast(data.already ? 'Kayıt hakkın zaten hazır' : 'Ücretsiz kayıt hakkı tanımlandı!', 'ok');
     await renderWallet();
   } catch (e) {
     toast(e.message || 'Otomatik yükleme şu an kapalı', 'error', 5000);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Ücretsiz test MON al';
+    btn.textContent = 'Ücretsiz kayıt hakkı al';
   }
 };
 
@@ -279,9 +294,9 @@ $('#btnMetaMaskFund').onclick = async () => {
     await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x279f' }] }).catch(() => {});
     await window.ethereum.request({
       method: 'eth_sendTransaction',
-      params: [{ from, to: getCurrentAddress(), value: '0x6f05b59d3b20000' }], // 0.5 MON
+      params: [{ from, to: getCurrentAddress(), value: '0x6f05b59d3b20000' }],
     });
-    toast('0,5 MON gönderildi, güncelleniyor…', 'ok');
+    toast('Yüklendi, güncelleniyor…', 'ok');
     setTimeout(renderWallet, 2500);
   } catch (e) {
     toast(e?.shortMessage || e?.message || 'İşlem iptal edildi', 'error');
