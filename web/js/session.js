@@ -61,7 +61,15 @@ export class Session {
     });
     const t0 = performance.now();
     try {
-      const receipt = await publicClient.request({ method: 'eth_sendRawTransactionSync', params: [serialized] });
+      let receipt;
+      try {
+        receipt = await publicClient.request({ method: 'eth_sendRawTransactionSync', params: [serialized] });
+      } catch (e) {
+        // RPC sync yöntemini desteklemiyorsa klasik gönderim + makbuz bekleme
+        if (e?.code !== -32601 && !/method not found/i.test(e?.message || '')) throw e;
+        const hash = await publicClient.request({ method: 'eth_sendRawTransaction', params: [serialized] });
+        receipt = await publicClient.waitForTransactionReceipt({ hash, pollingInterval: 150 });
+      }
       const ms = Math.round(performance.now() - t0);
       if (receipt.status !== '0x1' && receipt.status !== 'success') throw new Error(`${functionName} reddedildi`);
       return { receipt, ms };
