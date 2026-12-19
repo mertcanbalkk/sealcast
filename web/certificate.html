@@ -3,29 +3,96 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b10">
+<meta name="theme-color" content="#c49a6c">
 <title>Sertifika · Sealcast</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
+<style>
+  [hidden] { display: none !important; }
+  video { width: 100%; max-height: 60dvh; border-radius: 14px; background: #000; }
+  .label { background: #fff; padding: 14px; border-radius: var(--r-label); text-align: center; color: #000; }
+  .label canvas { width: min(100%, 280px) !important; height: auto !important; }
+  .label b { display: block; font-size: var(--t-2); font-stretch: 80%; }
+  @media print {
+    body { background: #fff; }
+    header, main > *:not(#shipment), #shipment > *:not(.label) { display: none !important; }
+    #shipment { box-shadow: none; padding: 0; }
+  }
+</style>
 </head>
 <body>
 <header class="top"><a href="index.html" class="wordmark">Sealcast</a><a href="verify.html">Doğrula</a></header>
 <main>
-  <div class="result ok" id="status">🔒 Mühürlendi</div>
-  <section class="card" id="details"><!-- tarih, kod, mühür sayısı, toplam boyut, explorer linki --></section>
+  <h1>Sertifika</h1>
+  <div class="result" id="status" role="status">Kayıt Monad'dan okunuyor…</div>
+  <section class="card" id="details" hidden></section>
   <section class="card" id="shipment" hidden>
-    <h2>Koli etiketi</h2>
-    <p>Bu QR'ı koli bandının üstüne yapıştır. Alıcı açarken okutacak.</p>
-    <canvas id="labelQr"></canvas>
+    <h2 style="margin-top:0">Koli etiketi</h2>
+    <p>Bu etiketi koli bandının üstüne yapıştır. Alıcı kutuyu açarken okutacak.</p>
+    <div class="label">
+      <b>SEALCAST MÜHÜRLÜ GÖNDERİ</b>
+      <canvas id="labelQr"></canvas>
+      <div>Açmadan önce bu kodu okut ve kaydı başlat.</div>
+    </div>
+    <button class="btn" id="btnPrint">Etiketi yazdır</button>
   </section>
-  <button class="btn" id="btnDownload">Videoyu indir</button>
-  <button class="btn secondary" id="btnShare">Linki paylaş</button>
+  <video id="player" controls playsinline hidden></video>
+  <a class="btn" id="btnShipment" hidden>Kargo sayfasını aç</a>
+  <button class="btn" id="btnDownload" hidden>Videoyu indir</button>
+  <a class="btn secondary" id="btnVerify" hidden>Bu kaydı doğrula</a>
+  <button class="btn secondary" id="btnShare" hidden>Linki paylaş</button>
 </main>
 <script type="module">
 // certificate.html?id=<recordingId>
-// getRecording(id) → detaylar; role==Packing ise shipmentId'den etiket QR'ı
-// Video: kayıt ekranının IndexedDB/sessionStorage'a bıraktığı Blob (sealcast-<id>.<ext>)
-// TODO: P0
+import QRCode from 'https://esm.sh/qrcode@1';
+import { findRecording, recordingRows, rows, contractLink, page, explainError, ROLE } from './js/evidence.js';
+import { loadVideo } from './js/videostore.js';
+import { $, param, toast, download } from './js/ui.js';
+
+const id = param('id');
+const status = (text, kind) => { $('#status').textContent = text; $('#status').className = `result ${kind}`; };
+
+$('#btnPrint').onclick = () => print();
+$('#btnShare').onclick = async () => {
+  const data = { title: `Sealcast kaydı ${id}`, url: location.href };
+  try {
+    if (navigator.share) await navigator.share(data);
+    else { await navigator.clipboard.writeText(data.url); toast('Link kopyalandı', 'ok'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Link paylaşılamadı, adres çubuğundan kopyala', 'error'); }
+};
+
+try {
+  if (!/^\d+$/.test(id || '')) throw new Error('Linkte kayıt numarası yok.');
+  const r = await findRecording(id);
+  if (!r) throw new Error(`${id} numaralı kayıt bulunamadı.`);
+  if (r.finished) status(`🔒 Mühürlendi: ${r.sealCount} mühür Monad'da`, 'ok');
+  else status('Bu kayıt henüz kapatılmamış.', 'warn');
+  const mb = (Number(r.totalBytes) / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+  rows($('#details'), [...recordingRows(id, r), ['Boyut', `${mb} MB`], ['Kontrat', contractLink()]]);
+  $('#details').hidden = false;
+  $('#btnVerify').href = page('verify', { id });
+  $('#btnVerify').hidden = $('#btnShare').hidden = false;
+
+  if (r.role !== ROLE.single && r.finished) {
+    $('#btnShipment').href = page('shipment', { s: r.shipmentId });
+    $('#btnShipment').textContent = r.role === ROLE.unboxing ? 'Kargonun durumunu bildir' : 'Kargo sayfasını aç';
+    $('#btnShipment').hidden = false;
+  }
+  if (r.role === ROLE.packing && r.finished) {
+    const url = page('record', { mode: 'unboxing', shipment: r.shipmentId });
+    await QRCode.toCanvas($('#labelQr'), url, { margin: 2, scale: 8, errorCorrectionLevel: 'M' });
+    $('#shipment').hidden = false;
+  }
+  // Video yalnızca çekildiği cihazda bulunur
+  const v = await loadVideo(id).catch(() => null);
+  if (v) {
+    $('#player').src = URL.createObjectURL(v.blob);
+    $('#player').hidden = $('#btnDownload').hidden = false;
+    $('#btnDownload').onclick = () => download(v.blob, v.name);
+  }
+} catch (e) {
+  status(explainError(e), 'bad');
+}
 </script>
 </body>
 </html>
