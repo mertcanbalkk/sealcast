@@ -31,7 +31,10 @@ export class Session {
   async init() {
     this.nonce = await publicClient.getTransactionCount({ address: this.address, blockTag: 'pending' });
     const gp = await publicClient.getGasPrice();
-    this.maxFeePerGas = gp * 2n; // ani artışlara pay
+    this.maxFeePerGas = gp * 2n; // tavan: ani artışlara pay, ödenen bu değil
+    // Bahşiş küçük tutulur: Monad gaz limitine göre ücret aldığı için
+    // yüksek bahşiş her mühürün maliyetini katlar.
+    this.maxPriorityFeePerGas = 2_000_000_000n; // 2 gwei
   }
 
   balance() {
@@ -54,7 +57,7 @@ export class Session {
       nonce,
       gas,
       maxFeePerGas: this.maxFeePerGas,
-      maxPriorityFeePerGas: this.maxFeePerGas / 2n,
+      maxPriorityFeePerGas: this.maxPriorityFeePerGas,
     });
     const t0 = performance.now();
     try {

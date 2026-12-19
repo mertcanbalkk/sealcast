@@ -32,6 +32,6 @@ npx serve .                                        # yerel: http://localhost:300
 ```
 
 ## Sıradaki işler (öncelik sırası)
-1. P0: Kontrat deploy → `config.js` adresi. `record.html` serbest kayıt uçtan uca. `verify.html` hash zinciri + damga.
+1. P0: ~~Kontrat deploy~~ (bitti: `0x6D3Fb8aCd8814fBDC3B674EC56FB3BAFF44dAcC4`). `record.html` serbest kayıt uçtan uca. `verify.html` hash zinciri + damga.
 2. P1: `watermark.html`, filigran analizi (jsQR), paketleme/açılış modları, `certificate.html`, `shipment.html`, kopma testi.
 3. P2: gaz servisi, şifreli link paylaşımı, passkey.
