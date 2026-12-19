@@ -75,15 +75,6 @@
     </a>
   </section>
 
-  <section class="card" id="chainFeed">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
-      <h2 style="margin:0">Canlı Monad kayıtları</h2>
-      <span class="muted mono" id="totalCount" style="font-size:var(--t-0)">Okunuyor…</span>
-    </div>
-    <p class="muted" id="feedNote" style="margin:8px 0 0">Monad Testnet kontratından gerçek veriler yükleniyor…</p>
-    <ul id="recentList" style="list-style:none;padding:0;margin:8px 0 0"></ul>
-  </section>
-
   <h2>Nasıl çalışır</h2>
   <ol class="steps">
     <li><span><b>Kodu sesli oku</b>Ekranda Monad'ın son bloğundan gelen bir kod çıkar, örneğin ERCİYES-4821. Videon bu andan önce çekilmiş olamaz.</span></li>
@@ -95,8 +86,6 @@
 <script type="module">
 import { watchBlockNumber } from './js/chain.js';
 import { mountAccountNav } from './js/account.js';
-import { codeFromHash } from './js/code.js';
-import { fmtTime } from './js/ui.js';
 mountAccountNav();
 
 const noEl = document.getElementById('blockNo');
@@ -124,47 +113,6 @@ watchBlockNumber(
   },
   () => { liveEl.textContent = "Monad'a şu an ulaşılamıyor. Bağlantını kontrol et."; },
 );
-
-// Gerçek zincir istatistikleri ve son kayıtlar (/api/stats — sıfır sahte veri)
-const ROLES = ['Serbest', 'Paketleme', 'Kargo açılışı'];
-fetch('/api/stats')
-  .then((r) => (r.ok ? r.json() : Promise.reject()))
-  .then((data) => {
-    document.getElementById('totalCount').textContent = `Toplam ${fmt(data.totalRecordings)} kayıt`;
-    const note = document.getElementById('feedNote');
-    const list = document.getElementById('recentList');
-    if (!data.recent?.length) {
-      note.textContent = 'Kontratta henüz kayıt yok. İlk mühürlü kaydı yukarıdan sen başlatabilirsin.';
-      return;
-    }
-    note.hidden = true;
-    list.replaceChildren(...data.recent.map((r) => {
-      const li = document.createElement('li');
-      li.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid rgba(29,26,43,.14)';
-      const left = document.createElement('div');
-      const code = codeFromHash(r.codeHash);
-      left.innerHTML = '';
-      left.append(
-        Object.assign(document.createElement('b'), { textContent: `#${r.id} · ${ROLES[r.role] || 'Kayıt'}` }),
-        Object.assign(document.createElement('div'), {
-          className: 'muted',
-          style: 'font-size:var(--t-0)',
-          textContent: `${code} · 🔒 ${r.sealCount} mühür · ${fmtTime(r.startedAt)}`,
-        }),
-      );
-      const right = Object.assign(document.createElement('a'), {
-        href: `certificate.html?id=${r.id}`,
-        textContent: 'Sertifika →',
-        style: 'font-weight:700;text-decoration:none',
-      });
-      li.append(left, right);
-      return li;
-    }));
-  })
-  .catch(() => {
-    document.getElementById('totalCount').textContent = '';
-    document.getElementById('feedNote').textContent = 'Canlı kayıt özeti şu an alınamadı.';
-  });
 </script>
 </body>
 </html>

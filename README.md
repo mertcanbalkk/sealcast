@@ -174,7 +174,7 @@ sealcast/
 ├── package.json               → Vercel serverless API bağımlılıkları (`viem`)
 ├── api/                       Vercel Serverless backend (gerçek zincir verisi)
 │   ├── _monad.js              paylaşılan Monad RPC istemcisi + ABI
-│   ├── stats.js               GET /api/stats — toplam kayıt, son kayıtlar, blok/gaz
+│   ├── stats.js               GET /api/stats — toplam kayıt, blok/gaz
 │   ├── recording.js           GET /api/recording?id=N&seals=1 — kayıt + Sealed logları
 │   ├── shipment.js            GET /api/shipment?s=0x... — kargo + satıcı sicili
 │   ├── ipfs.js                GET/POST /api/ipfs — şifreli paylaşım için kısa ömürlü Pinata yükleme adresi
@@ -184,7 +184,7 @@ sealcast/
 │   ├── test/Sealcast.t.sol    15 test
 │   └── script/Deploy.s.sol    Monad testnet deploy
 ├── web/                       mobil öncelikli PWA, derleme adımı yok
-│   ├── index.html             giriş: canlı blok mührü + son Monad kayıtları
+│   ├── index.html             giriş: canlı blok mührü
 │   ├── record.html            kayıt: mod seçici, kod, kamera, 🔒 sayacı, kuyruk
 │   ├── watermark.html         ikinci ekran: blok QR'ı + renk
 │   ├── certificate.html       sertifika, mühür listesi, JSON kanıt + koli etiketi QR'ı
