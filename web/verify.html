@@ -1,41 +1,156 @@
 <!DOCTYPE html>
-<html lang="tr"><!-- Sahibi: Emirhan -->
+<html lang="tr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b10">
+<meta name="theme-color" content="#c49a6c">
 <title>Doğrula · Sealcast</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
+<style>
+  [hidden] { display: none !important; }
+  input[type=file], input[type=text] { width: 100%; min-height: var(--tap); padding: 12px 14px; border: 2.5px solid var(--ink); border-radius: var(--r-label); background: transparent; color: inherit; font: 600 var(--t-1)/1.4 var(--font); }
+  label { display: block; font-weight: 700; margin: 12px 0 6px; }
+  #player { width: 100%; max-height: 70dvh; border-radius: 14px; background: #000; }
+  /* Uzun damga dar ekrana sığsın, basılma animasyonu sayfayı genişletmesin */
+  #verdict { overflow-x: clip; overflow-clip-margin: 18px; }
+  .stamp { font-size: min(var(--t-4), 9.5vw); }
+</style>
 </head>
 <body>
 <header class="top"><a href="index.html" class="wordmark">Sealcast</a><a href="verify.html">Doğrula</a></header>
 <main>
   <h1>Video doğrula</h1>
-  <p class="muted">Dosya bu cihazdan çıkmaz. Kontrol tamamen tarayıcında, zincire karşı yapılır.</p>
-  <input type="file" id="file" accept="video/*" class="btn secondary">
-  <div id="result" class="result" hidden></div>
-  <!-- Sonuç damgası: <div class="stamp ok">ORİJİNAL<small>19 Aralık 14:32 · değişiklik yok</small></div>  ya da  <div class="stamp bad">DEĞİŞTİRİLMİŞ<small>8. saniyeden itibaren</small></div> -->
-  <section class="card" id="summary" hidden><!-- kod, tarih, mühür sayısı, explorer --></section>
+  <p>Dosya bu cihazdan çıkmaz. Kontrol tarayıcında, Monad'daki mühürlere karşı yapılır.</p>
+  <form class="card" id="form">
+    <label for="file">Video dosyası</label>
+    <input type="file" id="file" accept="video/*,.webm,.mp4">
+    <label for="recId">Kayıt no</label>
+    <input type="text" id="recId" inputmode="numeric" placeholder="Dosya adından okunur: sealcast-12 → 12">
+    <button class="btn" id="btnCheck" style="margin-top:16px">Kontrol et</button>
+  </form>
+
+  <p class="result" id="status" role="status" hidden></p>
+  <div id="verdict" hidden>
+    <div class="stamp" id="stamp"></div>
+    <p id="verdictText"></p>
+    <p class="result warn" id="late" hidden></p>
+  </div>
+  <section class="card" id="summary" hidden></section>
   <section class="card" id="timelineCard" hidden>
-    <h2>Saniye saniye</h2>
+    <h2 style="margin-top:0">Saniye saniye</h2>
+    <p class="muted">Mühürler</p>
     <div class="timeline" id="timeline"></div>
-    <p class="muted" id="wmSummary"></p>
+    <p class="muted">Filigran</p>
+    <div class="timeline" id="wmTimeline"></div>
+    <p id="wmSummary" role="status"></p>
   </section>
-  <video id="player" controls playsinline hidden style="width:100%;border-radius:14px"></video>
+  <video id="player" controls playsinline hidden></video>
 </main>
 <script type="module">
-// README §5:
-// 1) id: ?id= | dosya adı sealcast-<id>.ext | recordingByFirstHash
-// 2) getRecording + getSeals → verifyFile(bytes, seals) → 🟢/🔴
-// 3) codeFromHash(codeHash) göster
-// 4) P1: saniyede bir kare → jsQR → decodeWatermark → judgeSecond → zaman çizelgesi
-import { verifyFile } from './js/hashchain.js';
-import { getRecording, getSeals, getBlockByNumber, recordingByFirstHash } from './js/chain.js';
-import { codeFromHash } from './js/code.js';
-import { decodeWatermark, judgeSecond } from './js/watermark.js';
-import { $, param } from './js/ui.js';
-// TODO: P0
+// README §5: kaydı bul → mühür zinciri → başlangıç kodu → filigran
+import { findRecording, checkFile, describe, recordingRows, contractLink, rows, explainError } from './js/evidence.js';
+import { readWatermarks, judgeWatermarks } from './js/wmscan.js';
+import { fmtTime, $, param } from './js/ui.js';
+
+const WM_TEXT = {
+  unreadable: 'filigran okunamadı', unknown: 'blok zincirden okunamadı', fake: 'filigran gerçek blokla uyuşmuyor',
+  'before-start': 'blok kayıttan önceye ait', 'after-seal': 'blok mühürden sonraya ait', jump: 'bloklar arasında kesinti',
+};
+let run = 0; // yeni kontrol başlayınca eskisinin sonucu ekrana yazılmasın
+
+$('#recId').value = /^\d+$/.test(param('id') || '') ? param('id') : '';
+$('#file').onchange = () => {
+  const name = $('#file').files[0]?.name.match(/sealcast-(\d+)/i)?.[1];
+  if (name && !param('id')) $('#recId').value = name;
+  if ($('#file').files[0] && $('#recId').value) check();
+};
+$('#form').onsubmit = (e) => { e.preventDefault(); check(); };
+
+function status(text, kind = '') {
+  $('#status').hidden = !text;
+  $('#status').textContent = text;
+  $('#status').className = `result ${kind}`;
+}
+
+async function check() {
+  const me = ++run;
+  const file = $('#file').files[0];
+  const id = $('#recId').value.trim();
+  for (const s of ['#verdict', '#summary', '#timelineCard', '#player', '#late']) $(s).hidden = true;
+  if (!file) return status('Önce video dosyasını seç.', 'warn');
+  if (!/^\d+$/.test(id)) return status('Kayıt numarasını yaz. Sertifikada ve dosya adında yazıyor.', 'warn');
+  status('Mühürler Monad\'dan okunuyor…');
+  try {
+    const r = await findRecording(id);
+    if (!r) throw new Error(`${id} numaralı kayıt bulunamadı.`);
+    const res = await checkFile(id, r, file);
+    if (me !== run) return;
+    status('');
+    show(id, r, res);
+    await watermark(me, file, r, res);
+  } catch (e) {
+    if (me === run) status(explainError(e), 'bad');
+  }
+}
+
+function show(id, r, res) {
+  const small = document.createElement('small');
+  small.textContent = res.ok ? `${fmtTime(r.startedAt)} · değişiklik yok`
+    : res.firstBad === 0 ? 'mühürlenen dosya bu değil'
+    : res.firstBad >= res.seals.length ? 'sonuna ekleme yapılmış' : `${res.firstBad + 1}. saniyeden itibaren`;
+  $('#stamp').className = `stamp ${res.ok ? 'ok' : 'bad'}`;
+  $('#stamp').replaceChildren(res.ok ? 'ORİJİNAL' : 'DEĞİŞTİRİLMİŞ', small);
+  $('#verdictText').textContent = describe(res);
+  $('#verdict').hidden = false;
+
+  // Mühürler çekimden çok sonra yazıldıysa hash tutsa da izleyen bilmeli
+  const wait = r.finished ? Number(r.finishedAt - r.startedAt) - res.seals.length : 0;
+  $('#late').hidden = r.finished && wait < 30;
+  $('#late').textContent = r.finished
+    ? `Dikkat: kaydın kapanması video süresinden ${wait} saniye uzun sürmüş. Mühürlerin bir kısmı çekimden sonra yazılmış olabilir.`
+    : 'Dikkat: bu kayıt kapatılmamış, videonun devamı olabilir.';
+
+  rows($('#summary'), [...recordingRows(id, r), ['Kontrat', contractLink()]]);
+  $('#summary').append(Object.assign(document.createElement('p'), { textContent: 'Videonun başında bu başlangıç kodunun söylendiğini duymalısın.' }));
+  $('#summary').hidden = false;
+  $('#timeline').replaceChildren(...res.seals.map((s, i) => cell(res.ok || i < res.firstBad ? 'ok' : 'bad', `${i + 1}. saniye · blok ${s.blockNumber}`)));
+  $('#timelineCard').hidden = false;
+}
+
+function cell(kind, title) {
+  return Object.assign(document.createElement('span'), { className: kind, title });
+}
+
+async function watermark(me, file, r, res) {
+  const player = $('#player');
+  if (player.src) URL.revokeObjectURL(player.src);
+  player.src = URL.createObjectURL(file);
+  player.hidden = false;
+  $('#wmTimeline').replaceChildren(...res.seals.map(() => cell('', '')));
+  if (!res.ok) { $('#wmSummary').textContent = 'Dosya mühürlerle tutmadığı için filigrana bakılmadı.'; return; }
+
+  $('#wmSummary').textContent = 'Filigran aranıyor…';
+  const found = await readWatermarks(player, (s) => {
+    if (me === run) $('#wmSummary').textContent = `Filigran aranıyor… ${Math.min(s + 1, res.seals.length)}/${res.seals.length} saniye`;
+  });
+  if (me !== run) return;
+  player.playbackRate = 1;
+  player.muted = false;
+  player.currentTime = 0;
+  if (!found.size) {
+    $('#wmSummary').textContent = 'Bu videoda filigran ekranı görünmüyor. Dosyanın değişmediği mühürlerle gösterildi; çekimin her saniyesinin canlı olduğunu ise ancak filigran gösterir.';
+    return;
+  }
+  const verdicts = await judgeWatermarks(found, r, res.seals);
+  if (me !== run) return;
+  const kind = (v) => (v === 'ok' ? 'ok' : v === 'unreadable' || v === 'unknown' ? '' : 'bad');
+  $('#wmTimeline').replaceChildren(...verdicts.map((v, i) => cell(kind(v), `${i + 1}. saniye · ${WM_TEXT[v] || 'filigran doğru'}`)));
+  const ok = verdicts.filter((v) => v === 'ok').length;
+  const bad = verdicts.findIndex((v) => kind(v) === 'bad');
+  $('#wmSummary').textContent = `${ok}/${verdicts.length} saniye filigranla doğrulandı.`
+    + (bad >= 0 ? ` Şüpheli: ${bad + 1}. saniyede ${WM_TEXT[verdicts[bad]]}.` : '');
+}
 </script>
 </body>
 </html>
