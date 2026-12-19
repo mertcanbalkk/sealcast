@@ -303,6 +303,16 @@ $('#btnMetaMaskFund').onclick = async () => {
   }
 };
 
+// Backend gaz sponsoru durumunu gerçek API'den kontrol et
+fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`)
+  .then((r) => (r.ok ? r.json() : null))
+  .then((d) => {
+    if (d && d.enabled === false) {
+      $('#btnFaucet').textContent = 'Ücretsiz hak servisi kapalı (Gelişmişten yükle)';
+    }
+  })
+  .catch(() => {});
+
 refreshAll();
 </script>
 </body>

@@ -51,6 +51,7 @@
   <a class="btn" id="btnShipment" hidden>Kargo sayfasını aç</a>
   <button class="btn" id="btnDownload" hidden>Videoyu indir</button>
   <a class="btn secondary" id="btnVerify" hidden>Bu kaydı doğrula</a>
+  <button class="btn secondary" id="btnProofJson" type="button" hidden>Kanıt belgesini indir (JSON)</button>
   <button class="btn secondary" id="btnShare" hidden>Linki paylaş</button>
 </main>
 <script type="module">
@@ -58,6 +59,8 @@
 import QRCode from 'https://esm.sh/qrcode@1';
 import { getSeals } from './js/chain.js';
 import { findRecording, recordingRows, rows, contractLink, blockLink, page, explainError, ROLE } from './js/evidence.js';
+import { codeFromHash } from './js/code.js';
+import { SEALCAST_ADDRESS, CHAIN } from './js/config.js';
 import { loadVideo } from './js/videostore.js';
 import { $, param, toast, download, shortHex } from './js/ui.js';
 import { mountAccountNav } from './js/account.js';
@@ -65,6 +68,37 @@ mountAccountNav();
 
 const id = param('id');
 const status = (text, kind) => { $('#status').textContent = text; $('#status').className = `result ${kind}`; };
+
+async function loadRecordingFast(recId) {
+  try {
+    const res = await fetch(`/api/recording?id=${encodeURIComponent(recId)}`);
+    if (res.status === 404) return null;
+    if (res.ok) {
+      const { recording: r } = await res.json();
+      return {
+        ...r,
+        codeBlock: BigInt(r.codeBlock),
+        startBlock: BigInt(r.startBlock),
+        lastSealBlock: BigInt(r.lastSealBlock),
+        startedAt: BigInt(r.startedAt),
+        finishedAt: BigInt(r.finishedAt),
+        totalBytes: BigInt(r.totalBytes),
+      };
+    }
+  } catch {}
+  return findRecording(recId);
+}
+
+async function loadSealsFast(recId, r) {
+  try {
+    const res = await fetch(`/api/recording?id=${encodeURIComponent(recId)}&seals=1`);
+    if (res.ok) {
+      const { seals } = await res.json();
+      if (Array.isArray(seals)) return seals.map((s) => ({ ...s, blockNumber: BigInt(s.blockNumber) }));
+    }
+  } catch {}
+  return getSeals(recId, r.startBlock, r.lastSealBlock, 100n);
+}
 
 $('#btnPrint').onclick = () => print();
 $('#btnShare').onclick = async () => {
@@ -77,7 +111,7 @@ $('#btnShare').onclick = async () => {
 
 try {
   if (!/^\d+$/.test(id || '')) throw new Error('Linkte kayıt numarası yok.');
-  const r = await findRecording(id);
+  const r = await loadRecordingFast(id);
   if (!r) throw new Error(`${id} numaralı kayıt bulunamadı.`);
   if (r.finished) status(`🔒 Mühürlendi: ${r.sealCount} mühür Monad'da`, 'ok');
   else status('Bu kayıt henüz kapatılmamış.', 'warn');
@@ -85,7 +119,39 @@ try {
   rows($('#details'), [...recordingRows(id, r), ['Boyut', `${mb} MB`], ['Kontrat', contractLink()]]);
   $('#details').hidden = false;
   $('#btnVerify').href = page('verify', { id });
-  $('#btnVerify').hidden = $('#btnShare').hidden = false;
+  $('#btnVerify').hidden = $('#btnShare').hidden = $('#btnProofJson').hidden = false;
+
+  let cachedSeals = null;
+  $('#btnProofJson').onclick = async () => {
+    try {
+      const seals = cachedSeals || (Number(r.sealCount) > 0 ? await loadSealsFast(id, r) : []);
+      cachedSeals = seals;
+      const doc = {
+        schema: 'sealcast-proof-v1',
+        chainId: CHAIN.id,
+        contract: SEALCAST_ADDRESS,
+        recordingId: String(id),
+        startCode: codeFromHash(r.codeHash),
+        owner: r.owner,
+        role: r.role,
+        finished: r.finished,
+        codeBlock: String(r.codeBlock),
+        startBlock: String(r.startBlock),
+        lastSealBlock: String(r.lastSealBlock),
+        startedAt: Number(r.startedAt),
+        finishedAt: Number(r.finishedAt),
+        sealCount: Number(r.sealCount),
+        totalBytes: String(r.totalBytes),
+        head: r.head,
+        shipmentId: r.shipmentId,
+        seals: seals.map((s) => ({ index: s.index, hash: s.hash, size: s.size, blockNumber: String(s.blockNumber) })),
+      };
+      download(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }), `sealcast-proof-${id}.json`);
+      toast('Kanıt belgesi indirildi', 'ok');
+    } catch (e) {
+      toast(explainError(e), 'error');
+    }
+  };
 
   if (Number(r.sealCount) > 0) {
     $('#sealsCard').hidden = false;
@@ -95,7 +161,8 @@ try {
       loaded = true;
       $('#sealsNote').textContent = 'Mühürler Monad\'dan okunuyor…';
       try {
-        const seals = await getSeals(id, r.startBlock, r.lastSealBlock, 100n);
+        const seals = cachedSeals || await loadSealsFast(id, r);
+        cachedSeals = seals;
         $('#sealsNote').textContent = `${seals.length} mühür olayı (Sealed) okundu.`;
         $('#sealsList').replaceChildren(...seals.map((s) => {
           const li = document.createElement('li');

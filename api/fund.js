@@ -24,6 +24,9 @@ export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-headers', 'content-type');
   if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method === 'GET') {
+    return res.status(200).json({ enabled: Boolean(process.env.FUNDER_PRIVATE_KEY) });
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const pk = process.env.FUNDER_PRIVATE_KEY;
