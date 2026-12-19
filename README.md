@@ -5,6 +5,8 @@ Telefonla çektiğin videonun her saniyesini canlı olarak Monad'a mühürleyen 
 
 Monad Blitz Kayseri · 19 Aralık 2026
 
+**Kontrat (Monad testnet):** [`0x6D3Fb8aCd8814fBDC3B674EC56FB3BAFF44dAcC4`](https://testnet.monadscan.com/address/0x6D3Fb8aCd8814fBDC3B674EC56FB3BAFF44dAcC4)
+
 ---
 
 ## 1. Problem

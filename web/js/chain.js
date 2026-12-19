@@ -1,5 +1,5 @@
 // Zincirden okuma: blok, kayıt, mühür olayları, kargo. Tüm ekranlar buradan okur.
-import { createPublicClient, http, defineChain, parseAbiItem } from 'https://esm.sh/viem@2';
+import { createPublicClient, http, fallback, defineChain, parseAbiItem } from 'https://esm.sh/viem@2';
 import { CHAIN, SEALCAST_ADDRESS, DEPLOY_BLOCK } from './config.js';
 import { SEALCAST_ABI } from './abi.js';
 
@@ -7,11 +7,15 @@ export const monad = defineChain({
   id: CHAIN.id,
   name: CHAIN.name,
   nativeCurrency: { name: CHAIN.nativeSymbol, symbol: CHAIN.nativeSymbol, decimals: 18 },
-  rpcUrls: { default: { http: [CHAIN.rpcHttp] } },
+  rpcUrls: { default: { http: [CHAIN.rpcHttp, CHAIN.rpcFallback] } },
   blockExplorers: { default: { name: 'Explorer', url: CHAIN.explorer } },
 });
 
-export const publicClient = createPublicClient({ chain: monad, transport: http(CHAIN.rpcHttp) });
+// Birincil RPC yanıt vermezse yedeğe geçer.
+export const publicClient = createPublicClient({
+  chain: monad,
+  transport: fallback([http(CHAIN.rpcHttp), http(CHAIN.rpcFallback)]),
+});
 
 const contract = { address: SEALCAST_ADDRESS, abi: SEALCAST_ABI };
 
