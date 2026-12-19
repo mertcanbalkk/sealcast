@@ -20,6 +20,7 @@
   .manual-ship { margin: 8px 0 12px; }
   .manual-ship input { width: 100%; min-height: 46px; padding: 10px 12px; border: 2px solid var(--wax-hi); border-radius: var(--r-label); background: rgba(255, 255, 255, .07); color: #efeaf8; font: 600 var(--t-0)/1.4 var(--mono); }
   .manual-ship .btn.secondary { margin-top: 8px; }
+  .flip-btn { border: 0; cursor: pointer; color: #fff; font: 700 var(--t-0)/1 var(--font); }
 </style>
 </head>
 <body class="dark">
@@ -43,7 +44,7 @@
     <div class="camera">
       <video id="preview" autoplay muted playsinline></video>
       <div class="overlay top"><span class="code" id="code">—</span><span class="pill" id="countdown"></span></div>
-      <div class="overlay bottom"><span class="pill" id="sealCount">🔒 0</span><span class="pill" id="latency" hidden></span><span class="pill" id="queue" hidden></span></div>
+      <div class="overlay bottom"><span class="pill" id="sealCount">🔒 0</span><span class="pill" id="latency" hidden></span><span class="pill" id="queue" hidden></span><button type="button" class="pill flip-btn" id="btnFlip" aria-label="Kamerayı çevir">🔄 Kamera</button></div>
     </div>
     <div class="seal-strip" id="sealStrip" aria-label="Mühürler"></div>
     <p class="hint" id="hint" role="status"></p>
@@ -62,6 +63,7 @@
     <button class="btn" id="btnRetry" hidden>Mühürlemeyi tamamla</button>
     <a class="btn" id="btnCertificate" hidden>Sertifikayı aç</a>
     <button class="btn secondary" id="btnDownload">Videoyu indir</button>
+    <a class="btn secondary" id="btnExplorer" target="_blank" rel="noopener" hidden>Monadscan'de gör</a>
   </section>
 </main>
 <script type="module">
@@ -73,7 +75,7 @@ import { Recorder, openCamera } from './js/recorder.js';
 import { scanShipmentId, parseShipmentId } from './js/qrscan.js';
 import { saveVideo, videoName } from './js/videostore.js';
 import { codeFromHash } from './js/code.js';
-import { getLatestBlock, getRecording, getShipment, watchBlocks } from './js/chain.js';
+import { getLatestBlock, getRecording, getShipment, watchBlocks, txUrl } from './js/chain.js';
 import { GAS_LIMITS, GAS_SERVICE_URL, RECORDING, SEALCAST_ADDRESS } from './js/config.js';
 import { $, param, toast, download } from './js/ui.js';
 
@@ -96,9 +98,17 @@ const REFRESH_AT_BLOCKS = 60; // kodun bu kadar blok ömrü kalınca yenisini al
 
 const session = Session.load();
 let stream, codeBlock, shipmentId, recordingId, recorder, sealer, video, stopCodeWatch, clock;
-let recording = false, unsaved = false;
+let recording = false, unsaved = false, facingMode = 'environment', lastTxHash = null;
 
 [$('#modeTitle').textContent, $('#modeText').textContent] = MODES[mode];
+
+// Hazırlık ekranında mevcut bakiye varsa hemen göster
+session.balance().then((bal) => {
+  if (bal > 0n && !$('#prep').hidden && !$('#sessionInfo').textContent) {
+    const mon = (Number(bal) / 1e18).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+    info(`Hazır bakiye: ${mon} test MON`);
+  }
+}).catch(() => {});
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hint = (text, kind = '') => { $('#hint').textContent = text; $('#hint').className = `hint ${kind}`; };
@@ -122,7 +132,7 @@ $('#btnPrepare').onclick = async () => {
   try {
     if (/^0x0+$/.test(SEALCAST_ADDRESS)) throw new Error('Kontrat adresi henüz girilmedi (config.js).');
     info('Kamera açılıyor…');
-    stream ??= await openCamera($('#preview'));
+    stream ??= await openCamera($('#preview'), facingMode);
     info('Bakiye kontrol ediliyor…');
     await ensureFunds();
     info('');
@@ -257,6 +267,21 @@ async function shipmentProblem(id) {
 
 // ---------------------------------------------------------------- 2. kayıt
 
+$('#btnFlip').onclick = async () => {
+  if (recording) return;
+  $('#btnFlip').disabled = true;
+  const next = facingMode === 'environment' ? 'user' : 'environment';
+  try {
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = await openCamera($('#preview'), next);
+    facingMode = next;
+  } catch (e) {
+    toast(explain(e), 'error');
+    stream = await openCamera($('#preview'), facingMode).catch(() => stream);
+  }
+  $('#btnFlip').disabled = false;
+};
+
 $('#btnStart').onclick = async () => {
   $('#btnStart').disabled = true;
   hint('Kayıt Monad\'da açılıyor…');
@@ -277,6 +302,7 @@ $('#btnStart').onclick = async () => {
   recorder = new Recorder(stream, async (bytes) => sealer.push(await chain.push(bytes)), onCameraLost);
   recorder.start();
   recording = unsaved = true;
+  $('#btnFlip').hidden = true;
 
   const t0 = Date.now();
   const tick = () => {
@@ -295,11 +321,13 @@ async function openRecording() {
   const { receipt } = mode === 'unboxing'
     ? await session.call('startUnboxing', [codeBlock, shipmentId], GAS.startUnboxing)
     : await session.call('start', [codeBlock, mode === 'packing'], GAS.start);
+  if (receipt?.transactionHash) lastTxHash = receipt.transactionHash;
   // İşlemin tek olayı Started(id indexed, owner indexed, ..., shipmentId indexed)
   return BigInt(receipt.logs[0].topics[1]);
 }
 
-function showSeals({ sealed, queued, ms, error }) {
+function showSeals({ sealed, queued, ms, error, txHash }) {
+  if (txHash) lastTxHash = txHash;
   $('#sealCount').textContent = `🔒 ${sealed}`;
   $('#queue').hidden = queued < 2;
   $('#queue').textContent = `${queued} bekliyor`;
@@ -354,7 +382,9 @@ async function sealRemaining() {
 async function closeRecording(tries = 5) {
   for (let i = 1; ; i++) {
     try {
-      return await session.call('finish', [recordingId], GAS.finish);
+      const res = await session.call('finish', [recordingId], GAS.finish);
+      if (res?.receipt?.transactionHash) lastTxHash = res.receipt.transactionHash;
+      return res;
     } catch (e) {
       const r = await getRecording(recordingId).catch(() => null);
       if (r?.finished) return;
@@ -369,6 +399,10 @@ function finished(error) {
   $('#done').hidden = false;
   $('#btnCertificate').href = `certificate.html?id=${recordingId}`;
   $('#btnCertificate').hidden = !!error;
+  if (lastTxHash) {
+    $('#btnExplorer').href = txUrl(lastTxHash);
+    $('#btnExplorer').hidden = false;
+  }
   const lost = !recorder.chunks.length || recorder.error;
   $('#btnRetry').hidden = !error || !!lost;
   $('#btnDownload').hidden = !recorder.chunks.length;

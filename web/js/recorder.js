@@ -8,12 +8,12 @@ export function pickMime() {
   return MIME_CANDIDATES.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
 }
 
-export async function openCamera(videoEl) {
+export async function openCamera(videoEl, facingMode = 'environment') {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Kamera bu adreste açılamıyor. Siteyi https:// ile aç.');
   }
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+    video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
     audio: true,
   });
   if (videoEl) {

@@ -15,6 +15,9 @@
   /* Uzun damga dar ekrana sığsın, basılma animasyonu sayfayı genişletmesin */
   #verdict { overflow-x: clip; overflow-clip-margin: 18px; }
   .stamp { font-size: min(var(--t-4), 9.5vw); }
+  .timeline span { cursor: pointer; }
+  .timeline span:hover { transform: scaleY(1.25); }
+  #cellInfo { margin: 8px 0 0; font-size: var(--t-0); min-height: 1.4em; }
 </style>
 </head>
 <body>
@@ -35,14 +38,16 @@
     <div class="stamp" id="stamp"></div>
     <p id="verdictText"></p>
     <p class="result warn" id="late" hidden></p>
+    <button class="btn secondary" id="btnTamper" type="button" hidden>1 bayt değiştirip kurgu testi yap</button>
   </div>
   <section class="card" id="summary" hidden></section>
   <section class="card" id="timelineCard" hidden>
     <h2 style="margin-top:0">Saniye saniye</h2>
-    <p class="muted">Mühürler</p>
+    <p class="muted">Mühürler (saniyeye tıkla)</p>
     <div class="timeline" id="timeline"></div>
     <p class="muted">Filigran</p>
     <div class="timeline" id="wmTimeline"></div>
+    <p class="muted" id="cellInfo"></p>
     <p id="wmSummary" role="status"></p>
     <button class="btn secondary" id="btnScanWm" type="button" hidden>Filigranı tara</button>
   </section>
@@ -50,7 +55,9 @@
 </main>
 <script type="module">
 // README §5: kaydı bul → mühür zinciri → başlangıç kodu → filigran
-import { findRecording, checkFile, describe, recordingRows, contractLink, rows, explainError } from './js/evidence.js';
+import { findRecording, checkFile, describe, recordingRows, contractLink, blockLink, rows, explainError } from './js/evidence.js';
+import { verifyFile } from './js/hashchain.js';
+import { loadVideo } from './js/videostore.js';
 import { readWatermarks, judgeWatermarks } from './js/wmscan.js';
 import { fmtTime, $, param } from './js/ui.js';
 
@@ -59,14 +66,27 @@ const WM_TEXT = {
   'before-start': 'blok kayıttan önceye ait', 'after-seal': 'blok mühürden sonraya ait', jump: 'bloklar arasında kesinti',
 };
 let run = 0; // yeni kontrol başlayınca eskisinin sonucu ekrana yazılmasın
+let currentFile = null; // IndexedDB'den veya dosya seçiciden gelen aktif dosya
+let lastCheck = null; // kurgu testi (1 bayt değiştirme) için son doğrulama verisi
 
 $('#recId').value = /^\d+$/.test(param('id') || '') ? param('id') : '';
 $('#file').onchange = () => {
-  const name = $('#file').files[0]?.name.match(/sealcast-(\d+)/i)?.[1];
+  currentFile = $('#file').files[0] || null;
+  const name = currentFile?.name.match(/sealcast-(\d+)/i)?.[1];
   if (name && !param('id')) $('#recId').value = name;
-  if ($('#file').files[0] && $('#recId').value) check();
+  if (currentFile && $('#recId').value) check();
 };
 $('#form').onsubmit = (e) => { e.preventDefault(); check(); };
+
+// Sertifikadan ?id=N ile gelindiyse bu cihazda kayıtlı videoyu otomatik yükleyip doğrula
+if ($('#recId').value) {
+  loadVideo($('#recId').value).then((v) => {
+    if (v && !currentFile) {
+      currentFile = v.blob;
+      check();
+    }
+  }).catch(() => {});
+}
 
 function status(text, kind = '') {
   $('#status').hidden = !text;
@@ -76,9 +96,10 @@ function status(text, kind = '') {
 
 async function check() {
   const me = ++run;
-  const file = $('#file').files[0];
+  const file = $('#file').files[0] || currentFile;
   const id = $('#recId').value.trim();
-  for (const s of ['#verdict', '#summary', '#timelineCard', '#player', '#late']) $(s).hidden = true;
+  for (const s of ['#verdict', '#summary', '#timelineCard', '#player', '#late', '#btnTamper']) $(s).hidden = true;
+  $('#cellInfo').textContent = '';
   if (!file) return status('Önce video dosyasını seç.', 'warn');
   if (!/^\d+$/.test(id)) return status('Kayıt numarasını yaz. Sertifikada ve dosya adında yazıyor.', 'warn');
   status('Mühürler Monad\'dan okunuyor…');
@@ -87,6 +108,7 @@ async function check() {
     if (!r) throw new Error(`${id} numaralı kayıt bulunamadı.`);
     const res = await checkFile(id, r, file);
     if (me !== run) return;
+    lastCheck = { id, r, res, file, tampered: false };
     status('');
     show(id, r, res);
     await watermark(me, file, r, res);
@@ -94,6 +116,29 @@ async function check() {
     if (me === run) status(explainError(e), 'bad');
   }
 }
+
+$('#btnTamper').onclick = async () => {
+  if (!lastCheck) return;
+  const { id, r, res, file, tampered } = lastCheck;
+  if (tampered) {
+    lastCheck.tampered = false;
+    show(id, r, res);
+    $('#btnTamper').textContent = '1 bayt değiştirip kurgu testi yap';
+    return;
+  }
+  // Ortadaki saniyede tek bir baytı değiştirip zincire karşı gerçek doğrulama yap
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mid = Math.floor(res.seals.length / 2);
+  let off = 0;
+  for (let i = 0; i < mid; i++) off += res.seals[i].size;
+  const pos = Math.min(off + Math.floor(res.seals[mid].size / 2), bytes.length - 1);
+  bytes[pos] ^= 0xff;
+  const tamperedRes = { seals: res.seals, ...(await verifyFile(bytes, res.seals)) };
+  lastCheck.tampered = true;
+  show(id, r, tamperedRes);
+  $('#btnTamper').hidden = false;
+  $('#btnTamper').textContent = 'Orijinal sonuca dön';
+};
 
 function show(id, r, res) {
   const small = document.createElement('small');
@@ -104,6 +149,8 @@ function show(id, r, res) {
   $('#stamp').replaceChildren(res.ok ? 'ORİJİNAL' : 'DEĞİŞTİRİLMİŞ', small);
   $('#verdictText').textContent = describe(res);
   $('#verdict').hidden = false;
+  $('#btnTamper').hidden = !(res.ok && res.seals.length >= 2);
+  if (res.ok) $('#btnTamper').textContent = '1 bayt değiştirip kurgu testi yap';
 
   // Mühürler çekimden çok sonra yazıldıysa hash tutsa da izleyen bilmeli
   const wait = r.finished ? Number(r.finishedAt - r.startedAt) - res.seals.length : 0;
@@ -115,7 +162,16 @@ function show(id, r, res) {
   rows($('#summary'), [...recordingRows(id, r), ['Kontrat', contractLink()]]);
   $('#summary').append(Object.assign(document.createElement('p'), { textContent: 'Videonun başında bu başlangıç kodunun söylendiğini duymalısın.' }));
   $('#summary').hidden = false;
-  $('#timeline').replaceChildren(...res.seals.map((s, i) => cell(res.ok || i < res.firstBad ? 'ok' : 'bad', `${i + 1}. saniye · blok ${s.blockNumber}`)));
+  $('#timeline').replaceChildren(...res.seals.map((s, i) => {
+    const ok = res.ok || i < res.firstBad;
+    const el = cell(ok ? 'ok' : 'bad', `${i + 1}. saniye · blok ${s.blockNumber}`);
+    el.onclick = () => {
+      const p = $('#player');
+      if (!p.hidden) p.currentTime = i;
+      $('#cellInfo').replaceChildren(`${i + 1}. saniye · ${ok ? 'mühür doğru' : 'mühür tutmuyor'} · blok `, blockLink(s.blockNumber));
+    };
+    return el;
+  }));
   $('#timelineCard').hidden = false;
 }
 

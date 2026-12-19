@@ -13,6 +13,9 @@
   .label { background: #fff; padding: 14px; border-radius: var(--r-label); text-align: center; color: #000; }
   .label canvas { width: min(100%, 280px) !important; height: auto !important; }
   .label b { display: block; font-size: var(--t-2); font-stretch: 80%; }
+  .seals-list { list-style: none; padding: 0; margin: 10px 0 0; font-size: var(--t-0); }
+  .seals-list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(29, 26, 43, .12); }
+  details summary { cursor: pointer; font-weight: 700; }
   @media print {
     body { background: #fff; }
     header, main > *:not(#shipment), #shipment > *:not(.label) { display: none !important; }
@@ -26,6 +29,13 @@
   <h1>Sertifika</h1>
   <div class="result" id="status" role="status">Kayıt Monad'dan okunuyor…</div>
   <section class="card" id="details" hidden></section>
+  <section class="card" id="sealsCard" hidden>
+    <details id="sealsDetails">
+      <summary>Zincirdeki mühürler (Monad)</summary>
+      <p class="muted" id="sealsNote" style="margin:8px 0 0">Açıldığında Monad'dan okunur.</p>
+      <ul class="seals-list" id="sealsList"></ul>
+    </details>
+  </section>
   <section class="card" id="shipment" hidden>
     <h2 style="margin-top:0">Koli etiketi</h2>
     <p>Bu etiketi koli bandının üstüne yapıştır. Alıcı kutuyu açarken okutacak.</p>
@@ -35,6 +45,7 @@
       <div>Açmadan önce bu kodu okut ve kaydı başlat.</div>
     </div>
     <button class="btn" id="btnPrint">Etiketi yazdır</button>
+    <button class="btn secondary" id="btnCopyShip">Kargo numarasını kopyala</button>
   </section>
   <video id="player" controls playsinline hidden></video>
   <a class="btn" id="btnShipment" hidden>Kargo sayfasını aç</a>
@@ -45,9 +56,10 @@
 <script type="module">
 // certificate.html?id=<recordingId>
 import QRCode from 'https://esm.sh/qrcode@1';
-import { findRecording, recordingRows, rows, contractLink, page, explainError, ROLE } from './js/evidence.js';
+import { getSeals } from './js/chain.js';
+import { findRecording, recordingRows, rows, contractLink, blockLink, page, explainError, ROLE } from './js/evidence.js';
 import { loadVideo } from './js/videostore.js';
-import { $, param, toast, download } from './js/ui.js';
+import { $, param, toast, download, shortHex } from './js/ui.js';
 
 const id = param('id');
 const status = (text, kind) => { $('#status').textContent = text; $('#status').className = `result ${kind}`; };
@@ -73,6 +85,31 @@ try {
   $('#btnVerify').href = page('verify', { id });
   $('#btnVerify').hidden = $('#btnShare').hidden = false;
 
+  if (Number(r.sealCount) > 0) {
+    $('#sealsCard').hidden = false;
+    let loaded = false;
+    $('#sealsDetails').ontoggle = async () => {
+      if (loaded || !$('#sealsDetails').open) return;
+      loaded = true;
+      $('#sealsNote').textContent = 'Mühürler Monad\'dan okunuyor…';
+      try {
+        const seals = await getSeals(id, r.startBlock, r.lastSealBlock, 100n);
+        $('#sealsNote').textContent = `${seals.length} mühür olayı (Sealed) okundu.`;
+        $('#sealsList').replaceChildren(...seals.map((s) => {
+          const li = document.createElement('li');
+          const left = Object.assign(document.createElement('span'), { textContent: `#${s.index + 1} · ${Math.round(s.size / 1024)} KB` });
+          const mid = Object.assign(document.createElement('span'), { className: 'mono muted', textContent: shortHex(s.hash, 4) });
+          const right = blockLink(s.blockNumber);
+          li.append(left, mid, right);
+          return li;
+        }));
+      } catch (e) {
+        loaded = false;
+        $('#sealsNote').textContent = explainError(e);
+      }
+    };
+  }
+
   if (r.role !== ROLE.single && r.finished) {
     $('#btnShipment').href = page('shipment', { s: r.shipmentId });
     $('#btnShipment').textContent = r.role === ROLE.unboxing ? 'Kargonun durumunu bildir' : 'Kargo sayfasını aç';
@@ -81,6 +118,10 @@ try {
   if (r.role === ROLE.packing && r.finished) {
     const url = page('record', { mode: 'unboxing', shipment: r.shipmentId });
     await QRCode.toCanvas($('#labelQr'), url, { margin: 2, scale: 8, errorCorrectionLevel: 'M' });
+    $('#btnCopyShip').onclick = async () => {
+      try { await navigator.clipboard.writeText(r.shipmentId); toast('Kargo numarası kopyalandı', 'ok'); }
+      catch { toast('Kopyalanamadı', 'error'); }
+    };
     $('#shipment').hidden = false;
   }
   // Video yalnızca çekildiği cihazda bulunur
