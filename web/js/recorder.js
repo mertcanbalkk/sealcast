@@ -9,6 +9,9 @@ export function pickMime() {
 }
 
 export async function openCamera(videoEl) {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('Kamera bu adreste açılamıyor. Siteyi https:// ile aç.');
+  }
   const stream = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
     audio: true,
@@ -23,40 +26,56 @@ export async function openCamera(videoEl) {
 }
 
 export class Recorder {
-  /** @param {(bytes:Uint8Array, index:number)=>void} onChunk */
-  constructor(stream, onChunk) {
+  /**
+   * @param {(bytes:Uint8Array, index:number)=>(void|Promise<void>)} onChunk
+   * @param {(reason:Error|null)=>void} onEnded kayıt biz istemeden durursa (kamera kapandı, hata)
+   */
+  constructor(stream, onChunk, onEnded = () => {}) {
     this.stream = stream;
     this.onChunk = onChunk;
     this.chunks = [];
+    this.error = null;
     this.mime = pickMime();
     this.rec = new MediaRecorder(stream, this.mime ? { mimeType: this.mime } : undefined);
-    // Parçaları sırayla işle
+    // Parçaları sırayla işle: hash zinciri sıraya bağlı
     let q = Promise.resolve();
     this.rec.ondataavailable = (e) => {
       if (!e.data || e.data.size === 0) return;
       const index = this.chunks.length;
       this.chunks.push(e.data);
-      q = q.then(async () => this.onChunk(new Uint8Array(await e.data.arrayBuffer()), index));
+      q = q
+        .then(async () => this.onChunk(new Uint8Array(await e.data.arrayBuffer()), index))
+        .catch((err) => { this.error ??= err; });
     };
-    this._q = () => q;
+    this.rec.onerror = (e) => { this.error ??= e.error || new Error('Kayıt hatası'); };
+
+    // onstop baştan bağlı: kamera kendiliğinden kapanırsa stop() sonsuza dek beklemesin
+    this.stopped = new Promise((resolve) => {
+      this.rec.onstop = async () => {
+        await q;
+        this.stream.getTracks().forEach((t) => t.stop());
+        document.removeEventListener('visibilitychange', this._relock);
+        this.lock?.release?.().catch(() => {});
+        resolve(new Blob(this.chunks, { type: this.rec.mimeType }));
+        if (!this.stopping) onEnded(this.error);
+      };
+    });
+
+    // Sekme arka plana gidince ekran kilidi düşer, dönünce yeniden al
+    this._relock = () => { if (document.visibilityState === 'visible') this.wakeLock(); };
   }
 
   start() {
     this.wakeLock();
+    document.addEventListener('visibilitychange', this._relock);
     this.rec.start(RECORDING.chunkMs);
   }
 
-  /** @returns {Promise<Blob>} */
+  /** @returns {Promise<Blob>} son parça da işlendikten sonra dosyanın tamamı */
   stop() {
-    return new Promise((resolve) => {
-      this.rec.onstop = async () => {
-        await this._q();
-        this.stream.getTracks().forEach((t) => t.stop());
-        this.lock?.release?.().catch(() => {});
-        resolve(new Blob(this.chunks, { type: this.rec.mimeType }));
-      };
-      this.rec.stop();
-    });
+    this.stopping = true;
+    if (this.rec.state !== 'inactive') this.rec.stop();
+    return this.stopped;
   }
 
   get extension() {
