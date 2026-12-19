@@ -565,6 +565,13 @@ function finished(error) {
   } else {
     $('#doneTitle').textContent = `🔒 ${sealer?.nextIndex ?? deferredSeals.length} mühür Monad'a yazıldı`;
     $('#doneText').textContent = `Kayıt no ${recordingId}. Videoyu indir ve bu dosyanın kendisini paylaş: WhatsApp'ta video olarak gönderirsen sıkıştırılır ve doğrulanamaz, belge olarak gönder.`;
+    if (savedMeta && recordingId) {
+      fetch('/api/meta', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: String(recordingId), ...savedMeta }),
+      }).catch(() => {});
+    }
   }
 }
 

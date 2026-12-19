@@ -73,6 +73,15 @@ export async function registerUser({ name, username, password }) {
   }
   const pk = await derivePrivateKey(u, password);
   const address = privateKeyToAccount(pk).address;
+  const r = await fetch('/api/profile', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: u, name: displayName, address }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => null);
+  if (r && r.status === 409) {
+    throw new Error('Bu kullanıcı adı zaten alınmış. Giriş Yap sekmesini kullan.');
+  }
   const profile = { name: displayName, username: u, address, method: 'password', createdAt: Date.now() };
   localStorage.setItem(KEY_SESSION, pk);
   localStorage.setItem(KEY_PROFILE, JSON.stringify(profile));
@@ -80,13 +89,17 @@ export async function registerUser({ name, username, password }) {
   return profile;
 }
 
-/** Mevcut hesapla giriş yapar (başka cihazdan girilse bile aynı cüzdanı açar). */
+/** Mevcut hesapla giriş yapar (başka cihazdan girilse bile aynı cüzdanı ve profili açar). */
 export async function loginUser({ username, password }) {
   const u = username.trim().toLowerCase();
   if (!u || !password) throw new Error('Kullanıcı adı ve şifre gerekli.');
   const pk = await derivePrivateKey(u, password);
   const address = privateKeyToAccount(pk).address;
-  const known = getKnownUsers()[u];
+  const remote = await fetch(`/api/profile?username=${encodeURIComponent(u)}`, { signal: AbortSignal.timeout(5000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => d?.profile || null)
+    .catch(() => null);
+  const known = remote || getKnownUsers()[u];
   if (known && known.address.toLowerCase() !== address.toLowerCase()) {
     throw new Error('Şifre hatalı.');
   }

@@ -122,14 +122,18 @@ $('#btnShare').onclick = async () => {
 
 try {
   if (!/^\d+$/.test(id || '')) throw new Error('Linkte kayıt numarası yok.');
-  const [r, v] = await Promise.all([loadRecordingFast(id), loadVideo(id).catch(() => null)]);
+  const [r, v, remoteMeta] = await Promise.all([
+    loadRecordingFast(id),
+    loadVideo(id).catch(() => null),
+    fetch(`/api/meta?id=${encodeURIComponent(id)}`).then((x) => (x.ok ? x.json() : null)).then((d) => d?.meta || null).catch(() => null),
+  ]);
   if (!r) throw new Error(`${id} numaralı kayıt bulunamadı.`);
   if (r.finished) status(`🔒 Mühürlendi: ${r.sealCount} mühür Monad'da`, 'ok');
   else status('Bu kayıt henüz kapatılmamış.', 'warn');
   const mb = (Number(r.totalBytes) / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
   const detailItems = [...recordingRows(id, r), ['Boyut', `${mb} MB`]];
   if (r.lastSealBlock) detailItems.push(['Son blok', blockLink(r.lastSealBlock)]);
-  const m = v?.meta;
+  const m = v?.meta || remoteMeta;
   if (m?.orderNo) detailItems.push(['Sipariş / Takip', m.orderNo]);
   if (m?.carrier) detailItems.push(['Kargo firması', m.carrier]);
   if (m?.note) detailItems.push(['Ürün / Not', m.note]);
