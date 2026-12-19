@@ -1,3 +1,4 @@
+// Sahibi: Enes
 // Mühür kuyruğu: parçalar sırayla gönderilir. Ağ koparsa birikir ve sealBatch ile toplu gider.
 import { GAS_LIMITS, RECORDING } from './config.js';
 

@@ -1,3 +1,4 @@
+// Sahibi: Emirhan
 // Filigran QR'ı: üretim (filigran ekranı) ve doğrulama kuralları (doğrulama ekranı).
 import { WATERMARK } from './config.js';
 

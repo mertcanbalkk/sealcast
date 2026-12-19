@@ -1,3 +1,4 @@
+// Sahibi: Emirhan
 // Video parçalarının hash zinciri: h_i = sha256(h_{i-1} || parça_i), h_{-1} = 0x00..00
 // Kayıt ve doğrulama aynı fonksiyonu kullanır.
 

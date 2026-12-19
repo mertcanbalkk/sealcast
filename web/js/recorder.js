@@ -1,3 +1,4 @@
+// Sahibi: Enes
 // Kamera + MediaRecorder. Parçalar hiç yeniden kodlanmaz: indirilen dosya = parçaların birleşimi.
 import { RECORDING } from './config.js';
 
