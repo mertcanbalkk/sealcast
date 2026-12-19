@@ -5,6 +5,8 @@ export const CHAIN = {
   name: 'Monad Testnet',
   rpcHttp: 'https://testnet-rpc.monad.xyz',
   rpcFallback: 'https://rpc-testnet.monadinfra.com', // MetaMask/Blitz'in kullandığı RPC
+  // Yeni bloklar sorguyla değil abonelikle gelir: açık RPC'lerin hız sınırına takılmaz.
+  rpcWs: ['wss://rpc-testnet.monadinfra.com', 'wss://testnet-rpc.monad.xyz'],
   explorer: 'https://testnet.monadscan.com',
   nativeSymbol: 'MON',
 };

@@ -1,5 +1,5 @@
 // Zincirden okuma: blok, kayıt, mühür olayları, kargo. Tüm ekranlar buradan okur.
-import { createPublicClient, http, fallback, defineChain, parseAbiItem } from 'https://esm.sh/viem@2';
+import { createPublicClient, http, webSocket, fallback, defineChain, parseAbiItem } from 'https://esm.sh/viem@2';
 import { CHAIN, SEALCAST_ADDRESS, DEPLOY_BLOCK } from './config.js';
 import { SEALCAST_ABI } from './abi.js';
 
@@ -11,10 +11,18 @@ export const monad = defineChain({
   blockExplorers: { default: { name: 'Explorer', url: CHAIN.explorer } },
 });
 
-// Birincil RPC yanıt vermezse yedeğe geçer.
+// Açık RPC'ler hız sınırı uyguluyor ("Rate limit exceeded"): her istek birkaç kez,
+// artan beklemeyle tekrar denenir; biri yanıt vermezse diğerine geçilir.
+const retry = { retryCount: 4, retryDelay: 350 };
 export const publicClient = createPublicClient({
   chain: monad,
-  transport: fallback([http(CHAIN.rpcHttp), http(CHAIN.rpcFallback)]),
+  transport: fallback([http(CHAIN.rpcHttp, retry), http(CHAIN.rpcFallback, retry)]),
+});
+
+// Blok aboneliği (eth_subscribe newHeads): tek bağlantı, sorgu yok.
+const wsClient = createPublicClient({
+  chain: monad,
+  transport: fallback(CHAIN.rpcWs.map((u) => webSocket(u, { retryCount: 5 }))),
 });
 
 const contract = { address: SEALCAST_ADDRESS, abi: SEALCAST_ABI };
@@ -54,9 +62,43 @@ export async function getSeals(id, fromBlock, toBlock, step = 1000n) {
   return out.sort((a, b) => a.index - b.index);
 }
 
-/** Yeni blokları dinler (filigran ekranı). Durdurmak için dönen fonksiyonu çağırın. */
-export function watchBlocks(onBlock, pollingInterval = 150) {
-  return publicClient.watchBlocks({ onBlock, pollingInterval, emitOnBegin: true });
+/**
+ * Yeni blokları dinler (filigran ekranı). Önce WebSocket aboneliği; o koparsa
+ * saniyede bir HTTP sorgusuna düşer. Durdurmak için dönen fonksiyonu çağırın.
+ */
+export function watchBlocks(onBlock, _pollingInterval) {
+  let stop = () => {};
+  let polling = false;
+  const toPolling = () => {
+    if (polling) return;
+    polling = true;
+    stop();
+    stop = publicClient.watchBlocks({ onBlock, pollingInterval: 1000, emitOnBegin: true });
+  };
+  try {
+    stop = wsClient.watchBlocks({ onBlock, emitOnBegin: true, onError: toPolling });
+  } catch {
+    toPolling();
+  }
+  return () => stop();
+}
+
+/** Sadece blok numarası (giriş sayfasındaki canlı mühür). */
+export function watchBlockNumber(onBlockNumber, onError) {
+  let stop = () => {};
+  let polling = false;
+  const toPolling = () => {
+    if (polling) return;
+    polling = true;
+    stop();
+    stop = publicClient.watchBlockNumber({ onBlockNumber, onError, pollingInterval: 1000, emitOnBegin: true });
+  };
+  try {
+    stop = wsClient.watchBlockNumber({ onBlockNumber, emitOnBegin: true, onError: toPolling });
+  } catch {
+    toPolling();
+  }
+  return () => stop();
 }
 
 export const txUrl = (hash) => `${CHAIN.explorer}/tx/${hash}`;

@@ -69,7 +69,7 @@
 </main>
 
 <script type="module">
-import { publicClient } from './js/chain.js';
+import { watchBlockNumber } from './js/chain.js';
 
 const noEl = document.getElementById('blockNo');
 const rateEl = document.getElementById('blockRate');
@@ -78,10 +78,8 @@ const seen = []; // [zaman, blok]
 
 const fmt = (n) => Number(n).toLocaleString('tr-TR');
 
-publicClient.watchBlockNumber({
-  pollingInterval: 200,
-  emitOnBegin: true,
-  onBlockNumber(n) {
+watchBlockNumber(
+  (n) => {
     const now = performance.now();
     seen.push([now, Number(n)]);
     while (seen.length && now - seen[0][0] > 10_000) seen.shift();
@@ -96,10 +94,8 @@ publicClient.watchBlockNumber({
       }
     }
   },
-  onError() {
-    liveEl.textContent = "Monad'a şu an ulaşılamıyor. Bağlantını kontrol et.";
-  },
-});
+  () => { liveEl.textContent = "Monad'a şu an ulaşılamıyor. Bağlantını kontrol et."; },
+);
 </script>
 </body>
 </html>
