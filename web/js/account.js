@@ -187,17 +187,15 @@ export function mountAccountNav() {
     pill.style.boxShadow = 'none';
   }
   const label = profile ? profile.name : 'Giriş yap';
-  const creditSpan = document.createElement('span');
-  creditSpan.className = 'acct-credit';
-  pill.append(document.createTextNode(label), creditSpan);
+  const balSpan = document.createElement('span');
+  balSpan.className = 'acct-credit mono';
+  balSpan.textContent = ' · … MON';
+  pill.append(document.createTextNode(label), balSpan);
   nav.append(pill);
 
-  Promise.all([getBalance(address), publicClient.getGasPrice().catch(() => 50_000_000_000n)])
-    .then(([b, gp]) => {
-      const secs = estimateSeconds(b, gp);
-      if (secs > 0) creditSpan.textContent = ` · ${fmtDuration(secs)}`;
-    })
-    .catch(() => {});
+  getBalance(address)
+    .then((b) => { balSpan.textContent = ` · ${fmtMon(b)}`; })
+    .catch(() => { balSpan.textContent = ' · 0,00 MON'; });
 
   // Alt gezinme çubuğu (filigran tam ekranında gösterilmez)
   if (!document.body.classList.contains('watermark') && !document.querySelector('.bottom-nav')) {

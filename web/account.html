@@ -73,26 +73,21 @@
     </div>
   </section>
 
-  <!-- 2. Kayıt Hakkı (dijital kart) + Gelişmiş (Monad bakiye) -->
+  <!-- 2. Canlı Bakiye & Kayıt Hakkı (dijital kart) -->
   <section class="credit-card">
-    <p class="muted" style="margin:0">Kalan mühürleme hakkın</p>
-    <div class="bal-big" id="creditBig">Kontrol ediliyor…</div>
-    <p class="muted" id="creditSub" style="margin:0 0 12px">Her saniye Monad ağına mühürlenir; videon cihazından çıkmaz.</p>
+    <p class="muted" style="margin:0">Canlı Monad Testnet Bakiyen</p>
+    <div class="bal-big mono" id="balance">Yükleniyor…</div>
+    <p class="muted" id="creditSub" style="margin:0 0 12px">Kayıt hakkı hesaplanıyor…</p>
+    <p class="hash" id="address" style="margin:0 0 12px;opacity:.85"></p>
     <div class="row-actions">
-      <button class="btn" id="btnFaucet" type="button">Ücretsiz kayıt hakkı al</button>
-      <button class="btn secondary" id="btnRefresh" type="button">Yenile</button>
+      <button class="btn" id="btnFaucet" type="button">Ücretsiz test MON al</button>
+      <button class="btn secondary" id="btnMetaMaskFund" type="button" hidden>MetaMask'tan 0,5 MON yükle</button>
     </div>
-
-    <details>
-      <summary>Gelişmiş: Monad ağ bakiyesi ve adres</summary>
-      <p style="margin:10px 0 4px"><b>Bakiye:</b> <span class="mono" id="balance">—</span></p>
-      <p class="hash" id="address" style="margin:6px 0"></p>
-      <div class="row-actions">
-        <button class="btn secondary" id="btnCopyAddr" type="button">Adresi kopyala</button>
-        <button class="btn secondary" id="btnMetaMaskFund" type="button" hidden>MetaMask'tan 0,5 MON yükle</button>
-        <a class="btn secondary" id="btnExplorer" target="_blank" rel="noopener">Monadscan'de gör</a>
-      </div>
-    </details>
+    <div class="row-actions">
+      <button class="btn secondary" id="btnCopyAddr" type="button">Adresi kopyala</button>
+      <button class="btn secondary" id="btnRefresh" type="button">Bakiyeyi yenile</button>
+      <a class="btn secondary" id="btnExplorer" target="_blank" rel="noopener">Monadscan'de gör</a>
+    </div>
   </section>
 
   <!-- 3. Bu cihazdaki kayıtlarım -->
@@ -138,24 +133,20 @@ async function renderWallet() {
   $('#address').textContent = addr;
   $('#btnExplorer').href = addressUrl(addr);
   $('#btnMetaMaskFund').hidden = !window.ethereum;
-  $('#creditBig').textContent = 'Kontrol ediliyor…';
+  $('#balance').textContent = 'Yükleniyor…';
 
   try {
-    const [bal, gp] = await Promise.all([getBalance(addr), publicClient.getGasPrice().catch(() => 50_000_000_000n)]);
+    const [bal, gp] = await Promise.all([getBalance(addr), publicClient.getGasPrice().catch(() => 100_000_000_000n)]);
     const secs = estimateSeconds(bal, gp);
     $('#balance').textContent = fmtMon(bal, 4);
-    if (secs > 0) {
-      $('#creditBig').textContent = `~${fmtDuration(secs)}`;
-      $('#creditSub').textContent = 'Kayıt çekmeye hazırsın. Her saniye otomatik mühürlenir.';
-    } else {
-      $('#creditBig').textContent = 'Henüz yok';
-      $('#creditSub').textContent = 'Aşağıdaki düğmeyle ücretsiz test kayıt hakkı alabilirsin.';
-    }
+    $('#creditSub').textContent = secs > 0
+      ? `Yaklaşık ${fmtDuration(secs)} video mühürleme hakkın hazır.`
+      : 'Kayıt için bakiye gerekli (~0,25 test MON). Aşağıdan yükleyebilirsin.';
     const navCredit = document.querySelector('.acct-credit');
-    if (navCredit) navCredit.textContent = secs > 0 ? ` · ${fmtDuration(secs)}` : '';
+    if (navCredit) navCredit.textContent = ` · ${fmtMon(bal)}`;
   } catch {
-    $('#creditBig').textContent = 'Bağlantı yok';
     $('#balance').textContent = 'Okunamadı';
+    $('#creditSub').textContent = 'Monad ağına şu an ulaşılamıyor.';
   }
 }
 
