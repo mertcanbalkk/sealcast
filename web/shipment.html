@@ -48,6 +48,8 @@ import { checkFile, describe, recordingRows, rows, link, page, explainError } fr
 import { parseShipmentId } from './js/qrscan.js';
 import { loadVideo } from './js/videostore.js';
 import { $, param, toast, fmtTime } from './js/ui.js';
+import { mountAccountNav } from './js/account.js';
+mountAccountNav();
 
 // Monad testnet'te eth_estimateGas ile ölçüldü: ilk bildirim 92.350 gaz
 const REPORT_GAS = 106_000n;

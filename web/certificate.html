@@ -60,6 +60,8 @@ import { getSeals } from './js/chain.js';
 import { findRecording, recordingRows, rows, contractLink, blockLink, page, explainError, ROLE } from './js/evidence.js';
 import { loadVideo } from './js/videostore.js';
 import { $, param, toast, download, shortHex } from './js/ui.js';
+import { mountAccountNav } from './js/account.js';
+mountAccountNav();
 
 const id = param('id');
 const status = (text, kind) => { $('#status').textContent = text; $('#status').className = `result ${kind}`; };

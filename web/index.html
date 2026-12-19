@@ -74,6 +74,8 @@
 
 <script type="module">
 import { watchBlockNumber } from './js/chain.js';
+import { mountAccountNav } from './js/account.js';
+mountAccountNav();
 
 const noEl = document.getElementById('blockNo');
 const rateEl = document.getElementById('blockRate');

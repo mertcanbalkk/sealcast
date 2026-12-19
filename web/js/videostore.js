@@ -37,3 +37,9 @@ export const saveVideo = (id, blob, ext) =>
 
 /** @returns {Promise<{id:string, blob:Blob, name:string, savedAt:number}|undefined>} */
 export const loadVideo = (id) => run('readonly', (s) => s.get(String(id)));
+
+/** Bu cihazda saklanan tüm kayıtlar (en yeni üstte). */
+export async function listVideos() {
+  const all = await run('readonly', (s) => s.getAll());
+  return (all || []).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+}

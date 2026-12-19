@@ -60,6 +60,8 @@ import { verifyFile } from './js/hashchain.js';
 import { loadVideo } from './js/videostore.js';
 import { readWatermarks, judgeWatermarks } from './js/wmscan.js';
 import { fmtTime, $, param } from './js/ui.js';
+import { mountAccountNav } from './js/account.js';
+mountAccountNav();
 
 const WM_TEXT = {
   unreadable: 'filigran okunamadı', unknown: 'blok zincirden okunamadı', fake: 'filigran gerçek blokla uyuşmuyor',

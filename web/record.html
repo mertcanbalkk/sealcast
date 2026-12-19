@@ -79,6 +79,8 @@ import { codeFromHash } from './js/code.js';
 import { getLatestBlock, getRecording, getShipment, watchBlocks, txUrl } from './js/chain.js';
 import { GAS_LIMITS, GAS_SERVICE_URL, RECORDING, SEALCAST_ADDRESS } from './js/config.js';
 import { $, param, toast, download } from './js/ui.js';
+import { mountAccountNav } from './js/account.js';
+mountAccountNav();
 
 const MODES = {
   single: ['Serbest kayıt', 'Videonun her saniyesi çekilirken Monad\'a mühürlenir. Video telefonundan çıkmaz.'],

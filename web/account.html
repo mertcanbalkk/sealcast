@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c49a6c">
+<title>Hesabım · Sealcast</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  [hidden] { display: none !important; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .tab { min-height: 44px; border: 2px solid var(--ink); border-radius: var(--r-label); background: transparent; color: var(--ink); font: 700 var(--t-1)/1 var(--font); cursor: pointer; }
+  .tab.active { background: var(--ink); color: var(--paper); }
+  label { display: block; font-weight: 700; margin: 10px 0 4px; }
+  input { width: 100%; min-height: 48px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: var(--r-label); background: transparent; color: inherit; font: 600 var(--t-1)/1.4 var(--font); }
+  .bal-big { font-size: var(--t-4); font-weight: 850; font-family: var(--mono); letter-spacing: -.02em; margin: 4px 0; }
+  .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .row-actions .btn { flex: 1 1 160px; margin: 0; }
+  .counts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 8px 0 0; }
+  .counts b { font-size: var(--t-3); margin-right: 6px; }
+  .rec-list { list-style: none; padding: 0; margin: 8px 0 0; }
+  .rec-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid rgba(29, 26, 43, .14); }
+  .rec-list li:last-child { border-bottom: 0; }
+  .divider { text-align: center; margin: 14px 0; font-weight: 700; opacity: .65; font-size: var(--t-0); }
+</style>
+</head>
+<body>
+<header class="top"><a href="index.html" class="wordmark">Sealcast</a><a href="verify.html">Doğrula</a></header>
+<main>
+  <h1>Hesabım</h1>
+
+  <!-- 1. Canlı Bakiye & Oturum Cüzdanı -->
+  <section class="card">
+    <p class="muted" style="margin:0">Canlı Monad Testnet Bakiyen</p>
+    <div class="bal-big" id="balance">Yükleniyor…</div>
+    <p class="muted" id="estSeconds" style="margin:0 0 10px"></p>
+    <p class="hash" id="address" style="margin:6px 0"></p>
+    <div class="row-actions">
+      <button class="btn" id="btnFaucet" type="button">Ücretsiz test MON al</button>
+      <button class="btn secondary" id="btnMetaMaskFund" type="button" hidden>MetaMask'tan 0,5 MON yükle</button>
+    </div>
+    <div class="row-actions">
+      <button class="btn secondary" id="btnCopyAddr" type="button">Adresi kopyala</button>
+      <button class="btn secondary" id="btnRefresh" type="button">Bakiyeyi yenile</button>
+      <a class="btn secondary" id="btnExplorer" target="_blank" rel="noopener">Monadscan'de gör</a>
+    </div>
+  </section>
+
+  <!-- 2a. Giriş Yap / Kayıt Ol (misafirken görünür) -->
+  <section class="card" id="authCard" hidden>
+    <div class="tabs">
+      <button class="tab active" id="tabLogin" type="button">Giriş Yap</button>
+      <button class="tab" id="tabRegister" type="button">Kayıt Ol</button>
+    </div>
+    <p class="muted" id="authHint" style="margin:0 0 8px">Aynı kullanıcı adı ve şifreyle başka telefondan girince aynı bakiyen ve satıcı sicilin açılır.</p>
+    <p class="result bad" id="authErr" hidden></p>
+
+    <form id="loginForm">
+      <label for="loginUser">Kullanıcı adı</label>
+      <input id="loginUser" autocomplete="username" placeholder="ör. mertcan" required>
+      <label for="loginPass">Şifre</label>
+      <input id="loginPass" type="password" autocomplete="current-password" placeholder="En az 6 karakter" required>
+      <button class="btn" type="submit" style="margin-top:14px">Giriş yap</button>
+    </form>
+
+    <form id="registerForm" hidden>
+      <label for="regName">Ad Soyad</label>
+      <input id="regName" autocomplete="name" placeholder="ör. Mertcan Balık" required>
+      <label for="regUser">Kullanıcı adı</label>
+      <input id="regUser" autocomplete="username" placeholder="ör. mertcan" required>
+      <label for="regPass">Şifre</label>
+      <input id="regPass" type="password" autocomplete="new-password" placeholder="En az 6 karakter" required>
+      <button class="btn" type="submit" style="margin-top:14px">Hesap oluştur</button>
+    </form>
+
+    <div class="divider">veya</div>
+    <button class="btn secondary" id="btnMetaMaskLogin" type="button">MetaMask ile giriş yap</button>
+  </section>
+
+  <!-- 2b. Profil + Satıcı Sicili (giriş yapılınca görünür) -->
+  <section class="card" id="profileCard" hidden>
+    <h2 id="profileName" style="margin-top:0"></h2>
+    <p class="muted" id="profileMeta" style="margin:0 0 12px"></p>
+    <h3 style="margin:12px 0 4px;font-size:var(--t-1)">Zincir üstü satıcı sicilin</h3>
+    <div class="counts" id="sellerCounts"></div>
+    <div class="row-actions" style="margin-top:16px">
+      <a class="btn" href="record.html?mode=unboxing">Kargo açmaya başla</a>
+      <button class="btn danger" id="btnLogout" type="button">Çıkış yap</button>
+    </div>
+  </section>
+
+  <!-- 3. Bu cihazdaki kayıtlarım -->
+  <section class="card">
+    <h2 style="margin-top:0">Bu cihazdaki kayıtlarım</h2>
+    <p class="muted" id="recEmpty" style="margin:0">Henüz bu cihazda çekilmiş bir kayıt yok.</p>
+    <ul class="rec-list" id="recList"></ul>
+  </section>
+</main>
+
+<script type="module">
+import {
+  getProfile, getCurrentAddress, registerUser, loginUser, loginWithMetaMask, logoutUser,
+  getBalance, getSellerRecord, fmtMon, mountAccountNav,
+} from './js/account.js';
+import { publicClient, addressUrl } from './js/chain.js';
+import { GAS_LIMITS, GAS_SERVICE_URL } from './js/config.js';
+import { listVideos } from './js/videostore.js';
+import { $, toast } from './js/ui.js';
+
+mountAccountNav();
+
+const setAuthErr = (msg) => { $('#authErr').textContent = msg; $('#authErr').hidden = !msg; };
+
+function switchTab(mode) {
+  const isLogin = mode === 'login';
+  $('#tabLogin').classList.toggle('active', isLogin);
+  $('#tabRegister').classList.toggle('active', !isLogin);
+  $('#loginForm').hidden = !isLogin;
+  $('#registerForm').hidden = isLogin;
+  setAuthErr('');
+}
+$('#tabLogin').onclick = () => switchTab('login');
+$('#tabRegister').onclick = () => switchTab('register');
+
+async function renderWallet() {
+  const addr = getCurrentAddress();
+  $('#address').textContent = addr;
+  $('#btnExplorer').href = addressUrl(addr);
+  $('#btnMetaMaskFund').hidden = !window.ethereum;
+  $('#balance').textContent = 'Yükleniyor…';
+  $('#estSeconds').textContent = '';
+
+  try {
+    const [bal, gp] = await Promise.all([getBalance(addr), publicClient.getGasPrice().catch(() => 50_000_000_000n)]);
+    $('#balance').textContent = fmtMon(bal, 4);
+    const perSec = GAS_LIMITS.seal * (gp * 2n);
+    const secs = perSec > 0n ? Number(bal / perSec) : 0;
+    $('#estSeconds').textContent = secs > 0
+      ? `Yaklaşık ${secs.toLocaleString('tr-TR')} saniye mühürleme bakiyesi`
+      : 'Kayıt için bakiye gerekli (en az ~0,45 test MON).';
+    const navBal = document.querySelector('.acct-pill .mono');
+    if (navBal) navBal.textContent = fmtMon(bal);
+  } catch {
+    $('#balance').textContent = 'Okunamadı';
+  }
+}
+
+async function renderProfile() {
+  const profile = getProfile();
+  $('#authCard').hidden = !!profile;
+  $('#profileCard').hidden = !profile;
+  if (!profile) return;
+
+  $('#profileName').textContent = profile.name;
+  $('#profileMeta').textContent = profile.method === 'metamask'
+    ? `MetaMask ile bağlı (${profile.wallet})`
+    : `@${profile.username} · Şifreli oturum`;
+
+  try {
+    const rec = await getSellerRecord(profile.address);
+    const [shipped, intact, damaged] = Array.isArray(rec) ? rec : [rec.shipped, rec.intact, rec.damaged];
+    $('#sellerCounts').replaceChildren(...[
+      [shipped, 'gönderilen'],
+      [intact, 'sağlam'],
+      [damaged, 'hasarlı'],
+    ].map(([n, label]) => {
+      const span = document.createElement('span');
+      span.append(Object.assign(document.createElement('b'), { textContent: String(n ?? 0) }), label);
+      return span;
+    }));
+  } catch {
+    $('#sellerCounts').textContent = 'Sicil okunamadı.';
+  }
+}
+
+async function renderRecordings() {
+  const list = await listVideos().catch(() => []);
+  $('#recEmpty').hidden = list.length > 0;
+  $('#recList').replaceChildren(...list.map((v) => {
+    const li = document.createElement('li');
+    const mb = (v.blob.size / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+    const left = Object.assign(document.createElement('span'), {
+      textContent: `Kayıt #${v.id} · ${mb} MB`,
+      style: 'font-weight:700',
+    });
+    const links = document.createElement('span');
+    links.style.cssText = 'display:flex;gap:12px;font-weight:700';
+    links.append(
+      Object.assign(document.createElement('a'), { href: `certificate.html?id=${v.id}`, textContent: 'Sertifika' }),
+      Object.assign(document.createElement('a'), { href: `verify.html?id=${v.id}`, textContent: 'Doğrula' }),
+    );
+    li.append(left, links);
+    return li;
+  }));
+}
+
+async function refreshAll() {
+  await Promise.all([renderWallet(), renderProfile(), renderRecordings()]);
+}
+
+$('#loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  setAuthErr('');
+  try {
+    await loginUser({ username: $('#loginUser').value, password: $('#loginPass').value });
+    toast('Giriş yapıldı', 'ok');
+    location.reload();
+  } catch (err) {
+    setAuthErr(err.message);
+  }
+};
+
+$('#registerForm').onsubmit = async (e) => {
+  e.preventDefault();
+  setAuthErr('');
+  try {
+    await registerUser({
+      name: $('#regName').value,
+      username: $('#regUser').value,
+      password: $('#regPass').value,
+    });
+    toast('Hesap oluşturuldu', 'ok');
+    location.reload();
+  } catch (err) {
+    setAuthErr(err.message);
+  }
+};
+
+$('#btnMetaMaskLogin').onclick = async () => {
+  setAuthErr('');
+  try {
+    await loginWithMetaMask();
+    toast('MetaMask ile giriş yapıldı', 'ok');
+    location.reload();
+  } catch (err) {
+    setAuthErr(err?.shortMessage || err?.message || 'MetaMask girişi iptal edildi.');
+  }
+};
+
+$('#btnLogout').onclick = () => {
+  logoutUser();
+  toast('Çıkış yapıldı', 'info');
+  location.reload();
+};
+
+$('#btnCopyAddr').onclick = async () => {
+  try { await navigator.clipboard.writeText(getCurrentAddress()); toast('Adres kopyalandı', 'ok'); }
+  catch { toast('Adrese basılı tutup kopyala', 'error'); }
+};
+
+$('#btnRefresh').onclick = () => renderWallet();
+
+$('#btnFaucet').onclick = async () => {
+  const btn = $('#btnFaucet');
+  btn.disabled = true;
+  btn.textContent = 'Gönderiliyor…';
+  try {
+    const res = await fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: getCurrentAddress() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gaz servisi aktif değil.');
+    toast(data.already ? 'Bakiyen zaten yeterli' : 'Test MON hesabına yüklendi!', 'ok');
+    await renderWallet();
+  } catch (e) {
+    toast(e.message || 'Otomatik yükleme şu an kapalı', 'error', 5000);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Ücretsiz test MON al';
+  }
+};
+
+$('#btnMetaMaskFund').onclick = async () => {
+  try {
+    const [from] = await window.ethereum.request({ method: 'eth_requestAccounts' });
+    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x279f' }] }).catch(() => {});
+    await window.ethereum.request({
+      method: 'eth_sendTransaction',
+      params: [{ from, to: getCurrentAddress(), value: '0x6f05b59d3b20000' }], // 0.5 MON
+    });
+    toast('0,5 MON gönderildi, güncelleniyor…', 'ok');
+    setTimeout(renderWallet, 2500);
+  } catch (e) {
+    toast(e?.shortMessage || e?.message || 'İşlem iptal edildi', 'error');
+  }
+};
+
+refreshAll();
+</script>
+</body>
+</html>
