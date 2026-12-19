@@ -11,9 +11,8 @@ export const monad = defineChain({
   blockExplorers: { default: { name: 'Explorer', url: CHAIN.explorer } },
 });
 
-// Açık RPC'ler hız sınırı uyguluyor ("Rate limit exceeded"): her istek birkaç kez,
-// artan beklemeyle tekrar denenir; biri yanıt vermezse diğerine geçilir.
-const retry = { retryCount: 4, retryDelay: 350 };
+// Açık RPC'ler hız sınırı uyguluyor ("Rate limit exceeded"): kısa timeout + hızlı yedek geçişi.
+const retry = { retryCount: 2, retryDelay: 250, timeout: 5_000 };
 export const publicClient = createPublicClient({
   chain: monad,
   transport: fallback([http(CHAIN.rpcHttp, retry), http(CHAIN.rpcFallback, retry)]),

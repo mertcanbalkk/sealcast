@@ -122,6 +122,13 @@ export function logoutUser() {
 }
 
 export async function getBalance(address = getCurrentAddress()) {
+  try {
+    const res = await fetch(`/api/account-state?address=${address}`, { signal: AbortSignal.timeout(6000) });
+    if (res.ok) {
+      const d = await res.json();
+      return BigInt(d.balance);
+    }
+  } catch {}
   return publicClient.getBalance({ address });
 }
 

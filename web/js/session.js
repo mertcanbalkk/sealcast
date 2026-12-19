@@ -29,15 +29,36 @@ export class Session {
   }
 
   async init() {
-    this.nonce = await publicClient.getTransactionCount({ address: this.address, blockTag: 'pending' });
-    const gp = await publicClient.getGasPrice();
+    try {
+      const res = await fetch(`/api/account-state?address=${this.address}`, { signal: AbortSignal.timeout(6000) });
+      if (res.ok) {
+        const d = await res.json();
+        this.nonce = Number(d.nonce);
+        this.maxFeePerGas = BigInt(d.gasPrice) * 2n;
+        this.maxPriorityFeePerGas = 2_000_000_000n;
+        this._lastBalance = BigInt(d.balance);
+        return;
+      }
+    } catch {}
+    const [nonce, gp] = await Promise.all([
+      publicClient.getTransactionCount({ address: this.address, blockTag: 'pending' }),
+      publicClient.getGasPrice(),
+    ]);
+    this.nonce = nonce;
     this.maxFeePerGas = gp * 2n; // tavan: ani artışlara pay, ödenen bu değil
     // Bahşiş küçük tutulur: Monad gaz limitine göre ücret aldığı için
     // yüksek bahşiş her mühürün maliyetini katlar.
     this.maxPriorityFeePerGas = 2_000_000_000n; // 2 gwei
   }
 
-  balance() {
+  async balance() {
+    try {
+      const res = await fetch(`/api/account-state?address=${this.address}`, { signal: AbortSignal.timeout(6000) });
+      if (res.ok) {
+        const d = await res.json();
+        return BigInt(d.balance);
+      }
+    } catch {}
     return publicClient.getBalance({ address: this.address });
   }
 

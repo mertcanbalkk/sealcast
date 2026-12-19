@@ -186,14 +186,18 @@ async function ensureFunds() {
   await session.init();
   const start = mode === 'unboxing' ? GAS.startUnboxing : GAS.start;
   const need = (start + GAS.finish + GAS_LIMITS.seal * BigInt(MIN_SECONDS)) * session.maxFeePerGas;
-  if ((await session.balance()) >= need) return;
+  const currentBal = session._lastBalance ?? (await session.balance());
+  if (currentBal >= need) return;
 
   if (GAS_SERVICE_URL) {
     info('İşlem ücreti hazırlanıyor…');
-    await fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: session.address }),
-    }).catch(() => {});
-    if ((await session.balance()) >= need) return;
+    const r = await fetch(`${GAS_SERVICE_URL.replace(/\/$/, '')}/fund`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: session.address }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    if (r?.ok && (await session.balance()) >= need) return;
   }
   $('#fundAddress').textContent = session.address;
   const needMon = Math.ceil((Number(need) / 1e18) * 100) / 100;
