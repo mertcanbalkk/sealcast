@@ -20,13 +20,18 @@
   .guide-note.warn { color: #ffd166; }
   .guide-note:empty { display: none; }
   .guide .btn { margin-top: 10px; }
+  /* Telefonda kamera, adım ve ana düğme aynı anda görünsün */
+  body:has(#live:not([hidden])) header.top { display: none; }
+  #live .camera { max-height: 42dvh; }
+  @media (max-height: 600px) { #live .camera { max-height: 36dvh; } }
+  #btnStart, #btnStop { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 5; }
   .step-list { margin: 8px 0 14px; padding-left: 1.3em; }
   .step-list li { margin: 4px 0; }
   .seal-strip { max-height: 78px; overflow-y: auto; }
   .manual-ship { margin: 8px 0 12px; }
-  .manual-ship input { font-family: var(--mono); font-size: var(--t-0); }
+  .manual-ship input { font-family: var(--mono); font-size: 16px; }
   .manual-ship .btn.secondary { margin-top: 8px; }
-  .flip-btn { border: 1px solid rgba(255, 255, 255, .18); cursor: pointer; color: #fff; font: 700 var(--t-0)/1 var(--font); }
+  .flip-btn { border: 1px solid rgba(255, 255, 255, .18); cursor: pointer; color: #fff; font: 700 var(--t-0)/1 var(--font); min-height: 40px; }
   .mode-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: rgba(255, 255, 255, .06); border-radius: 12px; margin-bottom: 16px; }
   .mode-tabs a { display: grid; place-items: center; min-height: 40px; padding: 6px 4px; border-radius: 9px; text-decoration: none; font-size: .88rem; font-weight: 700; text-align: center; color: #a8adbf; transition: all .15s; }
   .mode-tabs a.active { background: #ffffff; color: #0e1017; }

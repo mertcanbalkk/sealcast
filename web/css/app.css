@@ -104,7 +104,8 @@ body.dark header.top {
   background: rgba(14, 16, 23, .84);
   border-bottom-color: var(--night-border);
 }
-header.top a { text-decoration: none; font-weight: 700; font-size: .94rem; }
+header.top a { display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; font-weight: 700; font-size: .94rem; }
+@media (max-width: 359px) { header.top a[href^="verify.html"] { display: none; } } /* alt menüde zaten var */
 
 .wordmark {
   display: inline-flex;
