@@ -120,7 +120,7 @@ const GAS = {
   startUnboxing: 180_000n, // 155.927
   finish: mode === 'packing' ? 78_000n : GAS_LIMITS.finish, // paketleme: 66.126
 };
-const MIN_SECONDS = 15; // bakiye en az bu kadar kayda yetmeli
+const MIN_SECONDS = 5; // az bakiye bile varsa beklemeden başlasın
 const REFRESH_AT_BLOCKS = 60; // kodun bu kadar blok ömrü kalınca yenisini al
 
 const session = Session.load();
@@ -201,6 +201,7 @@ async function ensureFunds() {
   }
   $('#fundAddress').textContent = session.address;
   const needMon = Math.ceil((Number(need) / 1e18) * 100) / 100;
+  const haveMon = (Number(currentBal) / 1e18).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
   $('#fundNeed').textContent = needMon.toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
   if (window.ethereum) {
     const sendWei = BigInt(Math.round(needMon * 100)) * 10_000_000_000_000_000n;
@@ -220,7 +221,7 @@ async function ensureFunds() {
     };
   }
   $('#fund').hidden = false;
-  info('MON bekleniyor…');
+  info(`Bu oturumda ${haveMon} MON var — bakiye gelince otomatik devam eder…`);
   while ((await session.balance().catch(() => 0n)) < need) await sleep(2000);
   $('#fund').hidden = true;
 }
